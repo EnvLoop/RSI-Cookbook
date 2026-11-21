@@ -3,9 +3,9 @@ schema_version = "envloop.recipe/v3"
 # Finance decision data preparation: select rows from the pinned Hugging Face
 # EnvLoop/financial-decision-bench, publish them as a record Dataset with `el dataset create`
 # and keep the held-out evaluation files. A sandbox Job on the generic envloop/bash Runner.
-# Publish with: el recipe create --directory envloop_recipe/recipes/finance/finance-decision-prepare
+# Publish with: el recipe create --directory envloop_cookbook/recipes/finance-decision-prepare
 [recipe]
-name = "envloop/finance-decision-prepare"
+name = "cookbook/finance-decision-prepare"
 types = ["sandbox"]
 
 [runner]
@@ -13,12 +13,11 @@ name = "envloop/bash"
 abi = "envloop.recipe/1"
 
 [source]
-repository = "https://github.com/EnvLoop/envloop-recipe"
+repository = "https://github.com/EnvLoop/envloop-cookbook"
 paths = [
-    "envloop_recipe/__init__.py", "envloop_recipe/recipes/__init__.py", "envloop_recipe/recipes/finance/__init__.py",
-    "envloop_recipe/recipes/finance/finance-decision-prepare/_selection_v1.py",
-    "envloop_recipe/recipes/finance/finance-decision-prepare/prepare.py",
-    "envloop_recipe/recipes/finance/finance-decision-prepare/prepare_settings.py",
+    "envloop_cookbook/recipes/finance-decision-prepare/_selection_v1.py",
+    "envloop_cookbook/recipes/finance-decision-prepare/prepare.py",
+    "envloop_cookbook/recipes/finance-decision-prepare/prepare_settings.py",
 ]
 
 # Round two only: the round-one preparation output that holds train_meta.json.
@@ -28,7 +27,7 @@ required = false
 
 [params]
 image = { default = "ghcr.io/envloop/envhub-data:py3.12-20261120-beta1@sha256:0318424615d785bf5c43736d2e8b40b9e297c7dd264a335630843c468df205ac" }
-output_dataset = { type = "string", default = "", description = "Optional NAMESPACE/NAME@VERSION; empty publishes envloop/finance-decision with a new UUID version." }
+output_dataset = { type = "string", default = "", description = "Optional NAMESPACE/NAME@VERSION; empty publishes cookbook/finance-decision with a new UUID version." }
 round = { type = "integer", default = 1, enum = [1, 2], description = "Preparation round." }
 quick = { type = "boolean", default = true, description = "Round one only: the 605-row quick selection. Set false for round two." }
 source_revision = { type = "string", default = "v1.0.0", description = "Hugging Face Dataset revision; it is resolved to a commit and every shard is checked against SHA256SUMS." }

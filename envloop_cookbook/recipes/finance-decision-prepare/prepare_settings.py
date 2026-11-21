@@ -1,9 +1,9 @@
-"""Recipe parameters of `envloop/finance-decision-prepare` -> the preparation command line.
+"""Recipe parameters of `cookbook/finance-decision-prepare` -> the preparation command line.
 
 Runs before the Recipe installs its dependencies, so it imports only the standard library.
-`entrypoint.sh` calls `python3 -m envloop_recipe.recipes.finance.finance-decision-prepare.prepare_settings`; it reads the platform
+`entrypoint.sh` calls `python3 -m envloop_cookbook.recipes.finance-decision-prepare.prepare_settings`; it reads the platform
 handoff (`ENVLOOP_JOB_FILE`, `ENVLOOP_PARAMS_FILE`, `ENVLOOP_INPUTS_FILE`) and prints NUL-separated fields:
-the Dataset identity, the publication deadline in seconds, the Job ID, then the `envloop_recipe.recipes.finance.finance-decision-prepare.prepare`
+the Dataset identity, the publication deadline in seconds, the Job ID, then the `envloop_cookbook.recipes.finance-decision-prepare.prepare`
 arguments. Invalid settings exit 2 with a message on stderr, before anything is installed.
 """
 import json
@@ -17,7 +17,7 @@ from typing import Any, NoReturn
 
 # Dataset splits follow train/validation/test semantics; val is the validation split.
 DATASET: dict[str, Any] = {
-    "name": "envloop/finance-decision",
+    "name": "cookbook/finance-decision",
     "type": "record",
     "config": "default",
     "splits": {

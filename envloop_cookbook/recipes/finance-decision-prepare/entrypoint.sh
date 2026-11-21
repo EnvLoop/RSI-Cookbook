@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# envloop/finance-decision-prepare Recipe entry (ABI envloop.recipe/1), started by the
+# cookbook/finance-decision-prepare Recipe entry (ABI envloop.recipe/1), started by the
 # envloop/bash Runner as `bash "$ENVLOOP_RECIPE_ROOT/entrypoint.sh"` with the five-file handoff.
 #
 # 1. Read the Job identity and Recipe parameters (stdlib only).
 # 2. Use the image's Python to download and verify the pinned Hugging Face source, select rows, write the record
-#    Dataset and the held-out files (envloop_recipe.recipes.finance.finance-decision-prepare.prepare).
+#    Dataset and the held-out files (envloop_cookbook.recipes.finance-decision-prepare.prepare).
 # 3. Publish the Dataset with `el dataset create`, retrying only an unfinished native
 #    publication with exactly the same input, and require a ready receipt.
 # 4. Copy the declared outputs and write result.json.
@@ -37,7 +37,7 @@ export ENVLOOP_HOME="$state_dir/envloop-home"
 # The Recipe's own modules; -P keeps the working directory off sys.path.
 export PYTHONPATH="$recipe_root${PYTHONPATH:+:$PYTHONPATH}"
 
-python3 -P -m envloop_recipe.recipes.finance.finance-decision-prepare.prepare_settings > "$state_dir/settings"
+python3 -P -m envloop_cookbook.recipes.finance-decision-prepare.prepare_settings > "$state_dir/settings"
 settings=()
 while IFS= read -r -d '' setting; do
     settings+=("$setting")
@@ -48,7 +48,7 @@ job_id="${settings[2]}"
 prepare_args=("${settings[@]:3}")
 
 prepared="$state_dir/prepared"
-python3 -P -m envloop_recipe.recipes.finance.finance-decision-prepare.prepare "${prepare_args[@]}" \
+python3 -P -m envloop_cookbook.recipes.finance-decision-prepare.prepare "${prepare_args[@]}" \
     --out-dir "$prepared" --cache-dir "$state_dir/hf-cache"
 
 publication_key="$(python3 -P -c '
