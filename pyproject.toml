@@ -1,0 +1,17 @@
+[project]
+name = "envloop-cookbook"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "dengwx2026", email = "dengwx2026@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+envloop-cookbook = "envloop_cookbook:main"
+
+[build-system]
+requires = ["uv_build>=0.12.23,<0.13.0"]
+build-backend = "uv_build"
