@@ -1,6 +1,6 @@
 """Prepare train, val (validation) and test splits from EnvLoop/financial-decision-bench.
 
-Moved from the EnvHub `envloop/finance-decision-prepare` Runner script
+Moved from the EnvHub `cookbook/finance-decision-prepare` Runner script
 (runners/finance-decision-prepare/prepare_data.py at EnvHub
 80d0cd8448b45e8380c3ab8ae345a36bd67c41a7). The source selection functions remain
 frozen in Recipe-local `_selection_v1`.
@@ -12,7 +12,7 @@ round 1 Checkpoint, targets the --focus abilities (by default energy and
 unit_and_parameter_mapping, the two weakest of the reference run), replays a few
 rows of every other ability, and never reuses a round 1 base case.
 
-    python -m envloop_recipe.recipes.finance.finance-decision-prepare.prepare --round 1 --quick --out-dir quick \
+    python -m envloop_cookbook.recipes.finance-decision-prepare.prepare --round 1 --quick --out-dir quick \
         --dataset envloop/finance-decision@VERSION
 
 --quick keeps the first QUICK_ROWS_PER_ABILITY round 1 rows of each ability.

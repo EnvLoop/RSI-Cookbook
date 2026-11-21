@@ -32,11 +32,16 @@ the full first-round selection.
 Round two requires `--round 2`, `--previous PATH_TO_TRAIN_META`, and
 `--parent-checkpoint envloop://model/NAMESPACE/NAME@VERSION`, without `--quick`.
 
-## EnvLoop Recipe
+## Run on EnvLoop
 
-These files are copied from
+Follow the [complete example](../../../examples/finance-decision-prepare/README.md)
+for Recipe upload, a Sandbox Job, output checks, and instructions for a local
+agent or the platform rsi-agent.
+
+The Recipe is named `cookbook/finance-decision-prepare`. Its manifest selects
+source from this repository at the uploaded commit. The managed entrypoint
+prepares data and publishes a record Dataset using the platform-issued Trial
+credentials. It defaults to `cookbook/finance-decision@<new UUID>`.
+
+The selection code originates from
 [envloop-recipe](https://github.com/EnvLoop/envloop-recipe/tree/main/envloop_recipe/recipes/finance/finance-decision-prepare).
-`recipe.toml` and `entrypoint.sh` retain their upstream source paths and
-`envloop_recipe` module names. The local command above prepares files only;
-the upstream managed entrypoint also publishes the Dataset using platform-issued
-Trial credentials.

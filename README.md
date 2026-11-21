@@ -1,15 +1,19 @@
 # EnvLoop Cookbook
 
-Practical recipes for preparing data and building model workflows with EnvLoop.
-Browse the examples in [`envloop_cookbook/recipes/`](envloop_cookbook/recipes/).
+Practical examples for preparing data and building model workflows with EnvLoop.
+This is a user repository: fork it, edit a Recipe, commit your changes, and upload
+that commit to your own EnvLoop project.
 
 ## Getting started
 
-Clone this repository and use Python 3.12 or later. Each recipe documents its
-dependencies, commands, and outputs.
+Use Python 3.12+ and `envloop-cli[asset]`. Configure your project credentials in
+the environment, then follow an example with a local agent such as Codex or with
+your project's platform rsi-agent. Both use the same public `el` CLI.
 
-## Recipes
+## Examples
 
-- [Finance decision preparation](envloop_cookbook/recipes/finance-decision-prepare/README.md):
-  prepare training, validation, test, and calibration data from
-  `EnvLoop/financial-decision-bench`.
+- [Finance decision preparation](examples/finance-decision-prepare/README.md):
+  upload a Recipe, run a CPU Sandbox Job, and download a ready training Dataset
+  with held-out validation, test, and calibration data.
+
+Recipe source lives in [`envloop_cookbook/recipes/`](envloop_cookbook/recipes/).
