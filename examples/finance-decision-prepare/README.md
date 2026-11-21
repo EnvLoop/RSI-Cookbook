@@ -17,7 +17,9 @@ secret manager. Use a private `ENVLOOP_HOME` for automation.
 
 ## 2. Run with a local agent
 
-Clone this repository and commit any Recipe edits before uploading. From its root:
+Clone this repository and commit any Recipe edits before uploading. If you fork it,
+update `source.repository` in `recipe.toml` to your fork URL and choose your own
+Recipe/Dataset namespace. From the repository root:
 
 ```bash
 el auth status --check --json
@@ -25,8 +27,9 @@ python examples/finance-decision-prepare/run.py --output outputs/finance-prepare
 ```
 
 The script uploads the committed Recipe, pins the published Bash Runner and Recipe,
-saves the exact request before submitting, waits for completion, and downloads
-Trial artifacts. It reads credentials from the environment. Set `EL` to an
+saves the exact request before submitting, waits for completion, downloads
+verified Trial artifacts, checks Dataset readiness and row/base-case integrity,
+and confirms resource release. It reads credentials from the environment. Set `EL` to an
 absolute CLI executable if needed.
 
 Give Codex or another local agent this instruction:
@@ -69,8 +72,16 @@ rows, 275 test rows, 300 focus rows, and 1,100 calibration rows. Inspect
 `train_meta.json` and held-out rows for base-case overlap. Confirm the Trial has
 released its execution resources.
 
-If submission times out, keep `request.json`, inspect `el job list --json`, and
-retry the exact saved request with the same request ID. Do not start a second run
-to recover the first. An existing output directory is deliberately preserved;
+If the script is interrupted, keep its output directory and continue the same run:
+
+```bash
+python examples/finance-decision-prepare/run.py --output outputs/finance-prepare --resume
+```
+
+Resume requires the same environment and project. It reuses the saved Job ID, or
+retries the exact saved request with its original request ID if submission had
+no receipt. If Recipe upload failed before a request was saved, inspect
+`recipe.json` and resolve that publication first. Do not start a second run to
+recover an existing Job. An existing output directory is deliberately preserved;
 use a new directory only when you intend a new run. A client wait timeout does
 not stop the Job: inspect it and use `el job stop JOB_ID` if it is no longer needed.
