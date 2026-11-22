@@ -1,0 +1,67 @@
+schema_version = "envloop.recipe/v3"
+
+[recipe]
+name = "cookbook/pcb-vlm-sft-inference"
+types = ["inference"]
+
+[runner]
+name = "envloop/bash"
+abi = "envloop.recipe/1"
+
+[inference]
+operations = ["chat.completions"]
+
+[inference.examples]
+"chat.completions" = "envloop_cookbook/recipes/pcb-vlm-sft/inference/chat-completions.json"
+
+[source]
+repository = "https://github.com/EnvLoop/envloop-cookbook"
+paths = [
+    "envloop_recipe/__init__.py",
+    "envloop_recipe/engines",
+    "envloop_cookbook/recipes/pcb-vlm-sft/inference/chat-completions.json",
+]
+
+[inputs.checkpoint]
+kind = "checkpoint"
+required = false
+model = { id = "Qwen/Qwen3.8-27B", revision = "1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0" }
+
+[params]
+model = { type = "string", default = "Qwen/Qwen3.8-27B", locked = true }
+revision = { type = "string", default = "1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0", locked = true }
+dtype = { type = "string", default = "bfloat16", enum = ["bfloat16"], locked = true }
+max_model_len = { type = "integer", default = 4096, minimum = 4096, maximum = 32768 }
+tensor_parallel_size = { type = "integer", default = 1, minimum = 1, maximum = 8 }
+max_lora_rank = { type = "integer", default = 16, locked = true }
+gpu_memory_utilization = { type = "number", default = 0.90, minimum = 0.75, maximum = 0.95 }
+extensions = { type = "array", default = [], locked = true }
+
+[params.engine_args]
+type = "object"
+locked = true
+default = { enforce_eager = true, max_num_seqs = 1, max_num_batched_tokens = 4096, seed = 17, generation_config = "vllm", image_per_prompt = 1 }
+
+[params.engine_args.properties.enforce_eager]
+type = "boolean"
+default = true
+
+[params.engine_args.properties.max_num_seqs]
+type = "integer"
+default = 1
+
+[params.engine_args.properties.max_num_batched_tokens]
+type = "integer"
+default = 4096
+
+[params.engine_args.properties.seed]
+type = "integer"
+default = 17
+
+[params.engine_args.properties.generation_config]
+type = "string"
+default = "vllm"
+
+[params.engine_args.properties.image_per_prompt]
+type = "integer"
+default = 1
