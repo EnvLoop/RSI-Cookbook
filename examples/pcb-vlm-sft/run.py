@@ -31,6 +31,7 @@ PCB_REVISION = '7a4e48505c3f80b107dd798ee9ff71898886f4a9'
 PCB_TASK = 'Task2-Image-Text-QA_and_CQ_evaluation'
 MODEL = 'Qwen/Qwen3.8-27B'
 MODEL_REVISION = '1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0'
+RUNNER_URI = 'envloop://runners/envloop/bash@bb4796970afb34ea5b4b62eaca2bbbb8bca9c41f'
 RECIPE_PATHS = {
     'train': ROOT / 'envloop_cookbook/recipes/pcb-vlm-sft/train',
     'inference': ROOT / 'envloop_cookbook/recipes/pcb-vlm-sft/inference',
@@ -242,11 +243,10 @@ class Smoke:
         cookbook_revision = git(ROOT, 'rev-parse', 'HEAD').decode().strip()
         self.report['sources'] = {'cookbook': cookbook_revision,
                                   'engine_source': 'envloop-recipe@75f5b0cd8a17eb863c2fb32320fbcfcee99e7ec2'}
-        row = self.client.runners.get('envloop://runners/envloop/bash')
-        runner = f"{row['name']}@{row['revision']}"
+        row = self.client.runners.get(RUNNER_URI)
         if row['status'] != 'ready' or row.get('native_ready') is not True:
-            raise RuntimeError('The project Bash Runner is not ready')
-        self.report['assets']['runner'] = runner
+            raise RuntimeError(f'The pinned Bash Runner is not ready: {RUNNER_URI}')
+        self.report['assets']['runner'] = f"{row['name']}@{row['revision']}"
         for role, path in RECIPE_PATHS.items():
             package = recipe_package(path, cookbook_revision)
             uri = package['uri']
