@@ -282,9 +282,9 @@ class Smoke:
                 'runner': assets['runner'], 'recipe': assets[kind]['uri'].removeprefix('envloop://recipes/'),
                 'resources': RESOURCES, **fields}
         request_id = f'pcb-vlm-{role}-{self.run_id}'
-        path = self.output / (role + '-request.json')
-        write_json(path, {'request_id': request_id, 'spec': spec})
-        resolved = self.read(lambda: self.cli('job', 'resolve', '--spec', str(path)), role)
+        resolve_path = self.output / (role + '-resolve-request.json')
+        write_json(resolve_path, {'spec': spec})
+        resolved = self.read(lambda: self.cli('job', 'resolve', '--spec', str(resolve_path)), role)
         frozen = resolved['spec']
         image = frozen['params']['image']
         if '@sha256:' not in image or frozen['resources']['gpus'] != 1:
@@ -293,6 +293,8 @@ class Smoke:
             raise RuntimeError('The training and inference images differ')
         if kind == 'inference' and frozen['params']['engine_args']['image_per_prompt'] != 1:
             raise RuntimeError('Expected the VLM image request mode')
+        path = self.output / (role + '-request.json')
+        write_json(path, {'request_id': request_id, 'spec': spec})
         write_json(self.output / (role + '-resolved.json'), resolved)
         self.jobs[role] = {'type': kind, 'request_id': request_id}
         self.save()
