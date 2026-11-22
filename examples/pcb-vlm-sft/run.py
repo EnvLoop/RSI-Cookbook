@@ -162,20 +162,20 @@ class CliError(RuntimeError):
 class Smoke:
     def __init__(self, args: argparse.Namespace, home: Path) -> None:
         prefix = f'ENVLOOP_{args.env.upper()}_'
-        base_url = args.base_url or os.environ.get(prefix + 'BASE_URL') or os.environ.get('ENVLOOP_BASE_URL')
+        base_url: str | None = args.base_url or os.environ.get(prefix + 'BASE_URL') or os.environ.get('ENVLOOP_BASE_URL')
         api_key = os.environ.get(prefix + 'API_KEY') or os.environ.get('ENVLOOP_API_KEY')
         workspace_id = os.environ.get(prefix + 'WORKSPACE_ID') or os.environ.get('ENVLOOP_WORKSPACE_ID')
         project_id = os.environ.get(prefix + 'PROJECT_ID') or os.environ.get('ENVLOOP_PROJECT_ID')
-        missing = [name for name, value in (('BASE_URL', base_url), ('API_KEY', api_key),
-                                             ('WORKSPACE_ID', workspace_id), ('PROJECT_ID', project_id)) if not value]
-        if missing:
-            raise ValueError(f'Missing EnvLoop settings for {args.env}: {", ".join(missing)}')
+        connection: dict[str, str] = {}
+        for name, value in (('BASE_URL', base_url), ('API_KEY', api_key),
+                            ('WORKSPACE_ID', workspace_id), ('PROJECT_ID', project_id)):
+            if not value:
+                raise ValueError(f'Missing EnvLoop setting for {args.env}: {name}')
+            connection['ENVLOOP_' + name] = value
         self.args = args
         self.output: Path = args.output.resolve()
         self.env = os.environ.copy()
-        self.env.update({'ENVLOOP_HOME': str(home), 'ENVLOOP_BASE_URL': base_url,
-                         'ENVLOOP_API_KEY': api_key, 'ENVLOOP_WORKSPACE_ID': workspace_id,
-                         'ENVLOOP_PROJECT_ID': project_id})
+        self.env.update(connection, ENVLOOP_HOME=str(home))
         executable = shutil.which(str(args.cli))
         if executable is None:
             raise ValueError(f'EnvLoop CLI was not found: {args.cli}')
@@ -550,7 +550,7 @@ def main() -> int:
         parser.error('--max-cost-usd must be in [1, 50]')
     if not args.check and not args.pcb_source.exists():
         raise SystemExit(f'PCB-Bench checkout is missing: {args.pcb_source}. Clone it at that path first.')
-    questions = [] if args.check else load_questions(args.pcb_source.resolve())
+    questions: list[Question] = [] if args.check else load_questions(args.pcb_source.resolve())
     if args.plan:
         print(json.dumps({'pcb_revision': PCB_REVISION, 'boards': {split: sorted(boards) for split, boards in SPLITS.items()},
                           'questions': {split: sum(case.split == split for case in questions) for split in SPLITS}}))
