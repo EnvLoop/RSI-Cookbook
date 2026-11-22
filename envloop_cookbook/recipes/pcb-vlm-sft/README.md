@@ -19,5 +19,7 @@ el recipe create --directory envloop_cookbook/recipes/pcb-vlm-sft/inference \
   --revision "$(git rev-parse HEAD)" --visibility private --wait
 ```
 
-The example runner publishes these Recipes automatically and verifies their
-immutable manifests before submitting Jobs.
+The example runner reuses the Bash Runner revision from the reference staging
+run and verifies its immutable manifest before submitting Jobs. A project that
+does not contain that Runner must publish the matching `envloop/bash` revision
+before running the example.
