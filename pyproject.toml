@@ -9,9 +9,6 @@ authors = [
 requires-python = ">=3.12"
 dependencies = []
 
-[project.optional-dependencies]
-pcb-vlm = ["envloop-cli[asset,chat]>=2.2.0", "Pillow>=10"]
-
 [project.scripts]
 envloop-cookbook = "envloop_cookbook:main"
 

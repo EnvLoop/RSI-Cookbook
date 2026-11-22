@@ -10,9 +10,9 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import time
+import tomllib
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -21,9 +21,6 @@ from statistics import mean
 from typing import Any, Callable
 from uuid import uuid4
 
-from envloop import Client
-from envloop.http import RemoteError
-
 ROOT = Path(__file__).resolve().parents[2]
 
 PCB_SOURCE = 'https://github.com/digailab/PCB-Bench'
@@ -31,11 +28,6 @@ PCB_REVISION = '7a4e48505c3f80b107dd798ee9ff71898886f4a9'
 PCB_TASK = 'Task2-Image-Text-QA_and_CQ_evaluation'
 MODEL = 'Qwen/Qwen3.8-27B'
 MODEL_REVISION = '1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0'
-RUNNER_URI = 'envloop://runners/envloop/bash@bb4796970afb34ea5b4b62eaca2bbbb8bca9c41f'
-RECIPE_PATHS = {
-    'train': ROOT / 'envloop_cookbook/recipes/pcb-vlm-sft/train',
-    'inference': ROOT / 'envloop_cookbook/recipes/pcb-vlm-sft/inference',
-}
 SPLITS = {
     'train': {'bm2.routed.png', 'interf_u.png', 'kit-dev-coldfire-xilinx_5213.png',
               'output.bm2.artificial_drv.png', 'output.test_16net_2layer_drv.png', 'sonde xilinx.png'},
@@ -48,9 +40,6 @@ EXPECTED_COUNTS = {('train', 'placement'): 35, ('train', 'routing'): 25,
 RESOURCES = {'gpu_type': 'H100', 'gpus': 1, 'cpus': 8, 'memory_mb': 65536,
              'storage_mb': 153600, 'shm_mb': 16384}
 TERMINAL = {'succeeded', 'completed', 'failed', 'cancelled'}
-NOT_FOUND = {'ASSET_NOT_FOUND', 'RESOURCE_NOT_FOUND', 'RUNNER_NOT_FOUND',
-             'RECIPE_NOT_FOUND', 'CHECKPOINT_NOT_FOUND', 'MODEL_NOT_FOUND'}
-IMAGE_PREFLIGHT_ERRORS = {'IMAGE_PULL_UNAUTHORIZED', 'IMAGE_METADATA_UNAVAILABLE', 'IMAGE_NOT_FOUND'}
 TRANSIENT_READ_ERRORS = {'SOURCE_UNAVAILABLE', 'NETWORK_ERROR', 'REQUEST_TIMEOUT', 'RESPONSE_INTERRUPTED'}
 PUNCTUATION = re.compile(r'''[，。！？、；："'()（）【】\[\]{}《》<>,.!?;:\-\s]+''')
 
@@ -187,9 +176,10 @@ class Smoke:
         self.env.update({'ENVLOOP_HOME': str(home), 'ENVLOOP_BASE_URL': base_url,
                          'ENVLOOP_API_KEY': api_key, 'ENVLOOP_WORKSPACE_ID': workspace_id,
                          'ENVLOOP_PROJECT_ID': project_id})
-        self.client: Any = Client.remote(base_url, api_key=api_key,
-                                         workspace_id=workspace_id, project_id=project_id,
-                                         timeout=90, config=False)
+        executable = shutil.which(str(args.cli))
+        if executable is None:
+            raise ValueError(f'EnvLoop CLI was not found: {args.cli}')
+        self.executable = str(Path(executable).resolve())
         self.owner = {'workspace_id': workspace_id, 'project_id': project_id}
         self.run_id = uuid4().hex
         self.jobs: dict[str, dict[str, Any]] = {}
@@ -203,20 +193,13 @@ class Smoke:
     def save(self) -> None:
         write_json(self.output / 'report.json', self.report)
 
-    def cli(self, *args: str, source: Path | None = None, timeout: int = 180) -> Any:
-        env = self.env.copy()
-        if source is not None:
-            env['GIT_WORK_TREE'] = str(source)
-            env['GIT_DIR'] = git(source, 'rev-parse', '--absolute-git-dir').decode().strip()
-        cli = str(self.args.cli)
-        executable = cli if Path(cli).is_absolute() else shutil.which(cli)
-        if executable is None:
-            raise RuntimeError(f'EnvLoop CLI was not found: {cli}')
-        command = [executable, *args, '--json']
+    def cli(self, *args: str, timeout: int = 180) -> Any:
+        command = [self.executable, *args, '--json']
         entry: dict[str, Any] = {'argv': command, 'returncode': None}
         self.report['commands'].append(entry)
         try:
-            result = subprocess.run(command, cwd=ROOT, env=env, capture_output=True, text=True, timeout=timeout)
+            result = subprocess.run(command, cwd=ROOT, env=self.env, stdin=subprocess.DEVNULL,
+                                    capture_output=True, text=True, timeout=timeout)
             entry['returncode'] = result.returncode
             if result.returncode:
                 raise CliError(args, result.stderr)
@@ -230,52 +213,47 @@ class Smoke:
         return {key: asset[key] for key in ('uri', 'manifest_sha256')}
 
     def preflight(self) -> None:
-        from envloop_chat.client import require_dependencies
-
-        require_dependencies()
-        result = self.cli('auth', 'status', '--check')
+        result = self.read(lambda: self.cli('auth', 'status', '--check'))
         if result['check'] != 'access_confirmed':
             raise RuntimeError('Public API authentication failed')
 
-    def publish(self) -> None:
-        from envloop_asset.recipe_packages import recipe_package
-
-        cookbook_revision = git(ROOT, 'rev-parse', 'HEAD').decode().strip()
-        self.report['sources'] = {'cookbook': cookbook_revision,
-                                  'engine_source': 'envloop-recipe@75f5b0cd8a17eb863c2fb32320fbcfcee99e7ec2'}
-        row = self.client.runners.get(RUNNER_URI)
-        if row['status'] != 'ready' or row.get('native_ready') is not True:
-            raise RuntimeError(f'The pinned Bash Runner is not ready: {RUNNER_URI}')
-        self.report['assets']['runner'] = f"{row['name']}@{row['revision']}"
-        for role, path in RECIPE_PATHS.items():
-            package = recipe_package(path, cookbook_revision)
-            uri = package['uri']
-            try:
-                result = self.client.recipes.get(uri)
-            except Exception as error:
-                if getattr(error, 'code', None) not in NOT_FOUND:
-                    raise
-                result = self.cli('recipe', 'create', '--directory', str(path), '--revision', cookbook_revision,
-                                  '--visibility', 'private', '--wait', '--timeout', '300', source=ROOT, timeout=330)
-            asset = self.owned_asset(result['asset'])
-            if asset['uri'] != uri or asset['manifest_sha256'] != package['manifest_sha256']:
-                raise RuntimeError('Recipe publication returned the wrong immutable content')
-            self.report['assets'][role] = asset
+        with self.args.config.open('rb') as stream:
+            refs = tomllib.load(stream)['assets']
+        runner = refs.get('runner')
+        if not isinstance(runner, str) or not re.fullmatch(r'envloop://runners/envloop/bash@[0-9a-f]{40}', runner):
+            raise ValueError('assets.runner must pin the envloop/bash Runner commit')
+        row = self.read(lambda: self.cli('runner', 'get', runner), runner)
+        if (row['status'] != 'ready' or row.get('native_ready') is not True
+                or f"envloop://runners/{row['name']}@{row['revision']}" != runner):
+            raise RuntimeError(f'The pinned Bash Runner is not ready: {runner}')
+        assets = self.report['assets']
+        assets['runner'] = runner.removeprefix('envloop://runners/')
+        for role in ('train', 'inference'):
+            uri = refs.get(role)
+            if not isinstance(uri, str) or not re.fullmatch(r'envloop://recipes/[^@\s]+@[0-9a-f]{64}', uri):
+                raise ValueError(f'assets.{role} must pin a published Recipe digest')
+            asset = self.read(lambda: self.cli('recipe', 'get', uri), uri)['asset']
+            if (asset['status'] != 'ready' or asset['uri'] != uri
+                    or asset['manifest_sha256'] != uri.rsplit('@', 1)[1]):
+                raise RuntimeError(f'The pinned {role} Recipe is not ready: {uri}')
+            assets[role] = {key: asset[key] for key in ('uri', 'manifest_sha256')}
         self.save()
 
-    def read(self, method: Callable[[str], dict[str, Any]], identifier: str) -> dict[str, Any]:
+    def read(self, method: Callable[[], dict[str, Any]], identifier: str = 'preflight') -> dict[str, Any]:
         for delay in (2, 5, 10, 15, 15, 0):
             try:
-                return method(identifier)
-            except RemoteError as error:
-                if not delay or error.code not in TRANSIENT_READ_ERRORS:
+                return method()
+            except (CliError, subprocess.TimeoutExpired) as error:
+                code = error.code if isinstance(error, CliError) else 'REQUEST_TIMEOUT'
+                if not delay or code not in TRANSIENT_READ_ERRORS:
                     raise
-                self.report.setdefault('read_retries', []).append({
-                    'id': identifier, 'code': error.code, 'request_id': error.request_id,
-                })
+                self.report.setdefault('read_retries', []).append({'id': identifier, 'code': code})
                 self.save()
                 time.sleep(delay)
         raise AssertionError('Read retry schedule ended without a result')
+
+    def job(self, job_id: str) -> dict[str, Any]:
+        return self.read(lambda: self.cli('job', 'get', job_id), job_id)
 
     def spend(self, force: bool = False) -> None:
         if not force and time.monotonic() - self.last_cost_check < 45:
@@ -285,8 +263,9 @@ class Smoke:
         for role, record in self.jobs.items():
             if 'job_id' not in record:
                 continue
-            job = self.read(self.client.jobs.status, record['job_id'])
-            billing = (job.get('inference') or {}).get('estimated_cost') or job.get('cost') or {}
+            job = self.job(record['job_id'])
+            detail = job.get('inference') or job.get('training') or {}
+            billing = detail.get('estimated_cost') or job.get('cost') or {}
             total = float(billing.get('total_usd') or 0)
             if not math.isfinite(total) or total < 0:
                 raise ValueError('Invalid public Job cost')
@@ -303,7 +282,9 @@ class Smoke:
                 'runner': assets['runner'], 'recipe': assets[kind]['uri'].removeprefix('envloop://recipes/'),
                 'resources': RESOURCES, **fields}
         request_id = f'pcb-vlm-{role}-{self.run_id}'
-        resolved = self.client.jobs.resolve({'spec': spec})
+        path = self.output / (role + '-request.json')
+        write_json(path, {'request_id': request_id, 'spec': spec})
+        resolved = self.read(lambda: self.cli('job', 'resolve', '--spec', str(path)), role)
         frozen = resolved['spec']
         image = frozen['params']['image']
         if '@sha256:' not in image or frozen['resources']['gpus'] != 1:
@@ -312,8 +293,6 @@ class Smoke:
             raise RuntimeError('The training and inference images differ')
         if kind == 'inference' and frozen['params']['engine_args']['image_per_prompt'] != 1:
             raise RuntimeError('Expected the VLM image request mode')
-        path = self.output / (role + '-request.json')
-        write_json(path, {'request_id': request_id, 'spec': spec})
         write_json(self.output / (role + '-resolved.json'), resolved)
         self.jobs[role] = {'type': kind, 'request_id': request_id}
         self.save()
@@ -334,9 +313,10 @@ class Smoke:
         last_state = None
         while time.monotonic() < deadline:
             self.spend()
-            job = self.read(self.client.jobs.status, entry['job_id'])
+            job = self.job(entry['job_id'])
             detail = job.get('inference') or job.get('training') or {}
-            state = (job['status'], detail.get('service_status'), detail.get('error_code') or job.get('error'))
+            state = (job['status'], detail.get('service_status') or detail.get('state'),
+                     detail.get('error_code') or job.get('error'))
             if state != last_state:
                 print('STATE', role, *state, flush=True)
                 entry.setdefault('states', []).append(state)
@@ -356,52 +336,46 @@ class Smoke:
         if entry.get('released'):
             return
         if not entry.get('job_id'):
-            matches = [job['job_id'] for job in self.pages(self.client.jobs.list, type=entry['type'])
+            matches = [job['job_id'] for job in self.pages('job', 'list', '--type', entry['type'])
                        if job.get('request_id') == entry['request_id']]
             if len(matches) != 1:
                 raise RuntimeError(f'Unable to confirm submission outcome for {role}')
             entry['job_id'] = matches[0]
         job_id = entry['job_id']
-        before = self.read(self.client.jobs.status, job_id)
+        before = self.job(job_id)
         if before['status'] not in TERMINAL:
-            self.client.jobs.stop(job_id)
+            self.cli('job', 'stop', job_id)
         deadline = time.monotonic() + 600
         while time.monotonic() < deadline:
-            job = self.read(self.client.jobs.status, job_id)
-            operation = None
+            job = self.job(job_id)
+            operation_id = None
             if entry['type'] == 'train':
                 released = (job.get('training') or {}).get('cleanup_confirmed') is True
             else:
                 detail = job.get('inference') or {}
                 replicas = detail.get('replicas') or {}
                 operation_id = detail.get('cleanup_operation_id')
-                operation = self.read(self.client.operations.get, operation_id) if operation_id else None
-                cost = detail.get('estimated_cost') or {}
-                not_allocated = (job['status'] == 'failed' and detail.get('error_code') in IMAGE_PREFLIGHT_ERRORS
-                                 and cost.get('complete') is True and cost.get('billable_seconds') == 0)
-                operation_released = operation and operation['status'] == 'SUCCEEDED' and not operation.get('errors')
                 released = (detail.get('cleanup_confirmed') is True and detail.get('service_status') == 'DELETED'
-                            and replicas.get('active') == replicas.get('ready') == 0
-                            and (operation_released or not_allocated))
+                            and replicas.get('active') == replicas.get('ready') == 0)
             if job['status'] in TERMINAL and released:
                 entry['released'] = True
-                entry['cleanup_operation_id'] = operation.get('operation_id') if operation else None
-                write_json(self.output / (role + '-release.json'), {'job': job, 'operation': operation})
+                entry['cleanup_operation_id'] = operation_id
+                write_json(self.output / (role + '-release.json'), job)
                 self.save()
                 print('RELEASED', role, flush=True)
                 return
             time.sleep(5)
         raise TimeoutError(f'Release not confirmed for {role}')
 
-    @staticmethod
-    def pages(method: Any, **params: Any) -> Iterator[dict[str, Any]]:
-        cursor = None
+    def pages(self, *args: str) -> Iterator[dict[str, Any]]:
+        cursor_args: tuple[str, ...] = ()
         while True:
-            result = method(**params, **({'cursor': cursor} if cursor else {}))
+            result = self.read(lambda: self.cli(*args, *cursor_args), ' '.join(args))
             yield from result['items']
             cursor = result.get('next_cursor')
             if not cursor:
                 return
+            cursor_args = ('--cursor', cursor)
 
     def evaluate(self, role: str, cases: list[Question], checkpoint: dict[str, Any] | None = None) -> list[dict[str, Any]]:
         job_id = self.submit(role, 'inference', inputs={'checkpoint': checkpoint} if checkpoint else {},
@@ -412,7 +386,8 @@ class Smoke:
                         answers: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
         alias = self.wait(role, 1800)['inference']['model']
         self.jobs[role]['model_alias'] = alias
-        deadline = time.monotonic() + 2400
+        deadline = time.monotonic() + 3600
+        request_path = self.output / (role + '-chat.json')
         answers = list(answers or [])
         scored = sorted((case for case in cases if case.split != 'train'), key=lambda case: case.split)
         with (self.output / (role + '-answers.jsonl')).open('x', encoding='utf-8') as stream:
@@ -423,10 +398,10 @@ class Smoke:
                 self.spend()
                 if time.monotonic() >= deadline:
                     raise TimeoutError('Inference scoring deadline reached')
-                response = self.read(lambda identifier: self.client.jobs.chat(
-                    identifier, messages=messages(case), model=alias, temperature=0,
-                    max_tokens=256, chat_template_kwargs={'enable_thinking': False},
-                ), job_id)
+                write_json(request_path, {'messages': messages(case), 'model': alias, 'temperature': 0,
+                                          'max_tokens': 256, 'chat_template_kwargs': {'enable_thinking': False}})
+                response = self.read(lambda: self.cli('job', 'chat', job_id, '--spec', str(request_path),
+                                                      '--timeout-seconds', '90'), job_id)
                 choice = response['choices'][0]
                 answer = choice['message'].get('content')
                 served_model = response['model']
@@ -466,7 +441,7 @@ class Smoke:
     def recover_baseline(self, cases: list[Question]) -> list[dict[str, Any]]:
         baseline: Path = self.args.baseline_dir.resolve()
         previous = json.loads((baseline / 'report.json').read_text())
-        for key in ('env', 'scope', 'base_url', 'model', 'model_revision', 'pcb_revision', 'sources'):
+        for key in ('env', 'scope', 'base_url', 'model', 'model_revision', 'pcb_revision'):
             if previous[key] != self.report[key]:
                 raise ValueError(f'Baseline run differs in {key}')
         for role in ('runner', 'inference'):
@@ -475,7 +450,7 @@ class Smoke:
         entry = previous['jobs']['base']
         if not entry['released']:
             raise ValueError('Baseline release did not complete')
-        job = self.read(self.client.jobs.status, entry['job_id'])
+        job = self.job(entry['job_id'])
         if (job['type'] != 'inference' or job['request_id'] != entry['request_id']
                 or job['inference']['model'] != entry['model_alias']):
             raise ValueError('Baseline Job identity does not match its public record')
@@ -502,7 +477,7 @@ class Smoke:
             outputs={'model': 'smoke/pcb-task2-qwen38', 'revision': self.run_id})
         self.wait('train', 4500)
         self.release('train')
-        checkpoints = list(self.pages(self.client.checkpoints.list, job_id=job_id))
+        checkpoints = list(self.pages('checkpoint', 'list', '--job-id', job_id))
         if len(checkpoints) != 1:
             raise RuntimeError('Expected one worker-published Checkpoint')
         checkpoint = checkpoints[0]
@@ -514,7 +489,7 @@ class Smoke:
         receipt = self.cli('checkpoint', 'download', asset['uri'], '--output', str(self.output / 'checkpoint'), timeout=330)
         if receipt['verified'] is not True:
             raise RuntimeError('Checkpoint download verification failed')
-        trials = list(self.pages(self.client.trials.list, job_id=job_id))
+        trials = list(self.pages('trial', 'list', '--job-id', job_id))
         if len(trials) != 1 or producer['trial_id'] != trials[0]['trial_id']:
             raise RuntimeError('Checkpoint producer does not match the current Trial')
         self.cli('trial', 'artifact', 'download', trials[0]['trial_id'], '--output', str(self.output / 'train-artifacts'), timeout=330)
@@ -530,7 +505,6 @@ class Smoke:
 
     def run(self, questions: list[Question]) -> None:
         self.preflight()
-        self.publish()
         base = self.recover_baseline(questions) if self.args.baseline_dir else self.evaluate('base', questions)
         self.report['base_scores'] = score_run(base)
         self.save()
@@ -558,21 +532,23 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--env', choices=('local', 'staging'), default='staging')
     parser.add_argument('--base-url')
+    parser.add_argument('--config', type=Path, default=Path(__file__).with_name('assets.toml'))
     parser.add_argument('--pcb-source', type=Path, default=ROOT / 'outputs/PCB-Bench')
-    parser.add_argument('--cli', type=Path, default=Path(sys.executable).with_name('el'))
+    parser.add_argument('--cli', default=os.environ.get('EL', 'el'))
     parser.add_argument('--output', type=Path, default=ROOT / 'outputs/pcb-vlm-sft')
     parser.add_argument('--baseline-dir', type=Path)
     parser.add_argument('--max-cost-usd', type=float, default=50)
     parser.add_argument('--confirm-paid', action='store_true')
     parser.add_argument('--plan', action='store_true')
+    parser.add_argument('--check', action='store_true', help='Check API access and asset versions without submitting Jobs')
     args = parser.parse_args()
-    if not args.plan and not args.confirm_paid:
+    if not (args.plan or args.check or args.confirm_paid):
         parser.error('GPU smoke requires --confirm-paid')
     if not math.isfinite(args.max_cost_usd) or not 1 <= args.max_cost_usd <= 50:
         parser.error('--max-cost-usd must be in [1, 50]')
-    if not args.pcb_source.exists():
+    if not args.check and not args.pcb_source.exists():
         raise SystemExit(f'PCB-Bench checkout is missing: {args.pcb_source}. Clone it at that path first.')
-    questions = load_questions(args.pcb_source.resolve())
+    questions = [] if args.check else load_questions(args.pcb_source.resolve())
     if args.plan:
         print(json.dumps({'pcb_revision': PCB_REVISION, 'boards': {split: sorted(boards) for split, boards in SPLITS.items()},
                           'questions': {split: sum(case.split == split for case in questions) for split in SPLITS}}))
@@ -583,7 +559,11 @@ def main() -> int:
         smoke = Smoke(args, Path(home))
         smoke.save()
         try:
-            smoke.run(questions)
+            if args.check:
+                smoke.preflight()
+                print(json.dumps(smoke.report['assets'], indent=2))
+            else:
+                smoke.run(questions)
             smoke.report['status'] = 'passed'
         except (Exception, KeyboardInterrupt) as error:
             smoke.report.update(status='failed', error_type=type(error).__name__,
