@@ -1,0 +1,83 @@
+# PCB-Bench image-text SFT
+
+Run PCB-Bench Task 2 with `el` and a project-scoped EnvLoop API key.
+
+1. Read the fixed PCB-Bench questions and board images.
+2. Evaluate Qwen3.8-27B on 20 dev and 20 held-out questions using `el job chat`.
+3. Upload and verify a 60-row private training Dataset using `el dataset`.
+4. Submit 120 LoRA SFT steps using the platform's `envloop/pre-train-vlm-sft` Recipe.
+5. Verify the worker-published Checkpoint.
+6. Serve the adapter using `envloop/qwen38-27b-vlm` and score the same 40 questions.
+7. Release every GPU Job and write JSON receipts under `outputs/pcb-vlm-sft/`.
+
+The example uses the fixed data split, model revision, one-H100 resources, and
+120-step settings from EliAgent PR #1004. That run improved held-out character-set
+F1 from `0.577330` to `0.762513` (`+0.185183`).
+
+## Prerequisites
+
+Use Python 3.12 or newer. Install the public CLI with asset and chat support plus
+Pillow for image preparation:
+
+```bash
+python -m pip install "envloop-cli[asset,chat]" pillow
+```
+
+[`assets.toml`](assets.toml) pins the platform's `envloop/bash` Runner and both
+published Recipes. The default Recipe versions are available to the staging
+smoke project. To run in another project, make the Recipes visible to that
+project or pass `--config PATH` with the immutable refs for its compatible,
+already-published Runner and Recipes. Use `el recipe list --name RECIPE_NAME`
+to find versions visible to your API key.
+
+Clone the fixed PCB-Bench source checkout once. The script reads the source with
+Git and does not modify it:
+
+```bash
+git clone --filter=blob:none --no-checkout https://github.com/digailab/PCB-Bench.git outputs/PCB-Bench
+git -C outputs/PCB-Bench fetch origin 7a4e48505c3f80b107dd798ee9ff71898886f4a9
+```
+
+## Staging
+
+Set credentials for the staging workspace and project. Keep the API key in the
+environment or a secret manager.
+
+```bash
+export ENVLOOP_STAGING_BASE_URL=https://api.staging.envloop.ai
+export ENVLOOP_STAGING_API_KEY="..."
+export ENVLOOP_STAGING_WORKSPACE_ID="..."
+export ENVLOOP_STAGING_PROJECT_ID="..."
+```
+
+Check API access and exact asset versions from the repository root. This check
+does not submit Jobs.
+
+```bash
+python examples/pcb-vlm-sft/run.py --env staging --check --output outputs/pcb-preflight
+```
+
+Run the complete workflow using a fresh output directory.
+
+```bash
+python examples/pcb-vlm-sft/run.py \
+  --env staging \
+  --pcb-source outputs/PCB-Bench \
+  --confirm-paid \
+  --max-cost-usd 50
+```
+
+The command records Recipe, Dataset, Train Job, Inference Jobs, Trials,
+Checkpoint, loss, cleanup, and per-question scores in
+`outputs/pcb-vlm-sft/`. It exits nonzero if the public API authentication fails,
+any published asset is not ready, a worker Checkpoint is not verified, a GPU
+resource is not released, or the held-out F1 gain is below `+0.03`.
+
+`--plan` verifies the source dataset and prints the fixed split without
+connecting to the platform. Set `EL` or `--cli` if `el` is outside your `PATH`.
+
+## Local validation
+
+Use `--env local` with the local `ENVLOOP_LOCAL_*` variables, public `/api`
+URL, and a local project key. Pass `--config PATH` for the Runner and Recipe
+versions published in that project. Each run uses a temporary private CLI home.
