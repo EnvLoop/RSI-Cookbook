@@ -213,7 +213,9 @@ class Workflow:
             'resources': resources, **fields}
         path = self.output / f'{role}-request.json'
         write_json(path, {'request_id': request_id, 'spec': spec})
-        resolved = self.cli('job', 'resolve', '--spec', str(path))
+        resolve_path = self.output / f'{role}-resolve-request.json'
+        write_json(resolve_path, {'spec': spec})
+        resolved = self.cli('job', 'resolve', '--spec', str(resolve_path))
         write_json(self.output / f'{role}-resolved.json', resolved)
         frozen = resolved['spec']
         if '@sha256:' not in frozen['params']['image'] or frozen['resources'] != resources:
