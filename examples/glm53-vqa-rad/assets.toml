@@ -1,0 +1,4 @@
+[assets]
+runner = "envloop://runners/envloop/bash@bb4796970afb34ea5b4b62eaca2bbbb8bca9c41f"
+train = "REPLACE_WITH_PUBLISHED_IMMUTABLE_TRAIN_RECIPE_URI"
+inference = "REPLACE_WITH_PUBLISHED_IMMUTABLE_INFERENCE_RECIPE_URI"

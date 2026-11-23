@@ -15,3 +15,9 @@ envloop-cookbook = "envloop_cookbook:main"
 [build-system]
 requires = ["uv_build>=0.12.23,<0.13.0"]
 build-backend = "uv_build"
+
+[tool.pyrefly]
+preset = "strict"
+python-version = "3.12"
+project-includes = ["examples/glm53-vqa-rad/*.py"]
+replace-imports-with-any = ["PIL", "PIL.*", "huggingface_hub", "huggingface_hub.*"]
