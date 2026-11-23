@@ -424,14 +424,17 @@ class Workflow:
                     write_json(self.output / f'{role}-response-{index:02d}.json', response)
                     choice = response['choices'][0]
                     answer = choice['message'].get('content')
-                    if response.get('model') != alias:
-                        raise RuntimeError('Response model differs from this Inference Job alias')
+                    served_model = response.get('model')
+                    if not isinstance(served_model, str) or not served_model:
+                        raise RuntimeError('Inference did not identify its served model')
+                    if self.jobs[role].setdefault('served_model', served_model) != served_model:
+                        raise RuntimeError('Inference changed its served model')
                     if not isinstance(answer, str) or not answer.strip() or choice['finish_reason'] != 'stop':
                         raise RuntimeError('Incomplete or empty model answer')
                     observed = {'index': index, 'source_index': row['metadata']['source_index'],
                         'request_image_sha256': digest(raw),
                         'answer_type': row['metadata']['answer_type'], 'reference': row['completion'],
-                        'prediction': answer, 'served_model': response['model'], 'finish_reason': choice['finish_reason'],
+                        'prediction': answer, 'served_model': served_model, 'finish_reason': choice['finish_reason'],
                         **scores(answer, row['completion'])}
                     predictions.append(observed)
                     stream.write(json.dumps(observed, ensure_ascii=False) + '\n')
