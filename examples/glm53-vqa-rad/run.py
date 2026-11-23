@@ -142,6 +142,14 @@ class Workflow:
                                     capture_output=True, text=True, timeout=timeout, cwd=ROOT)
             entry['returncode'] = result.returncode
             if result.returncode:
+                if args[:2] == ('job', 'get'):
+                    try:
+                        terminal = json.loads(result.stdout)
+                    except ValueError:
+                        terminal = None
+                    if (isinstance(terminal, dict) and terminal.get('job_id') == args[2]
+                            and terminal.get('status') in TERMINAL):
+                        return terminal
                 match = re.search(r'^Error: ([A-Z][A-Z0-9_]*)', result.stderr, re.MULTILINE)
                 code = match.group(1) if match else 'CLI_ERROR'
                 raise RuntimeError(f'{" ".join(args[:2])} failed ({code})')
