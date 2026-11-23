@@ -167,6 +167,8 @@ class Workflow:
                                     capture_output=True, text=True, timeout=timeout, cwd=ROOT)
             entry['returncode'] = result.returncode
             if result.returncode:
+                write_json(self.output / f'cli-error-{len(self.report["commands"]):04d}.json',
+                           {'returncode': result.returncode, 'stdout': result.stdout, 'stderr': result.stderr})
                 if args[:2] == ('job', 'get'):
                     try:
                         terminal = json.loads(result.stdout)
@@ -419,6 +421,7 @@ class Workflow:
                         {'type': 'text', 'text': row['prompt']}]}], 'temperature': 0, 'max_tokens': 64,
                         'chat_template_kwargs': {'enable_thinking': False}})
                     response = self.cli('job', 'chat', job_id, '--spec', str(request_path), '--timeout-seconds', '120', timeout=150)
+                    write_json(self.output / f'{role}-response-{index:02d}.json', response)
                     choice = response['choices'][0]
                     answer = choice['message'].get('content')
                     if response.get('model') != alias:
