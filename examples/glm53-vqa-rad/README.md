@@ -110,6 +110,10 @@ Both inference Jobs use the same fixed empty-thinking GLM template, temperature
 and 262144-pixel LANCZOS bound, then lossless PNG data URLs; paired answers record
 and compare the exact request-image hashes. Empty or truncated
 answers fail acceptance rather than being silently excluded.
+Requests use each Job's public model alias; response model identifiers are
+recorded separately and must remain consistent within that Job. The first image
+request allows 300 seconds for cold kernel compilation; subsequent requests
+allow 120 seconds.
 
 The complete workflow has a four-hour wall-clock deadline and automatic retries
 are disabled. Training has a 90-minute JobSpec timeout. Inference endpoints do not
