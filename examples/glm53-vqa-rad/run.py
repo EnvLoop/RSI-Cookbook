@@ -49,6 +49,22 @@ def image_identity(encoded: str) -> str:
         return digest(str(pixels.size).encode() + pixels.tobytes())
 
 
+def request_image(encoded: str) -> bytes:
+    from PIL import Image
+
+    with Image.open(io.BytesIO(base64.b64decode(encoded, validate=True))) as source:
+        if source.width * source.height > 16_000_000:
+            raise ValueError('Source image exceeds the training pixel limit')
+        image = source.convert('RGB')
+    scale = min(1.0, math.sqrt(262144 / (image.width * image.height)))
+    if scale < 1:
+        image = image.resize((max(1, int(image.width * scale)), max(1, int(image.height * scale))),
+                             resample=Image.Resampling.LANCZOS)
+    buffer = io.BytesIO()
+    image.save(buffer, format='PNG')
+    return buffer.getvalue()
+
+
 def load_data(directory: Path) -> tuple[dict[str, bytes], list[dict[str, Any]], dict[str, Any]]:
     report = json.loads((directory / 'preparation.json').read_text())
     if (report['dataset'] != DATASET or report['revision'] != DATA_REVISION
@@ -393,10 +409,9 @@ class Workflow:
             with (self.output / f'{role}-answers.jsonl').open('x') as stream:
                 for index, row in enumerate(rows):
                     self.guard()
-                    raw = base64.b64decode(row['image_base64'], validate=True)
-                    mime = 'image/png' if raw.startswith(b'\x89PNG\r\n\x1a\n') else 'image/jpeg'
+                    raw = request_image(row['image_base64'])
                     write_json(request_path, {'model': alias, 'messages': [{'role': 'user', 'content': [
-                        {'type': 'image_url', 'image_url': {'url': f'data:{mime};base64,' + row['image_base64']}},
+                        {'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,' + base64.b64encode(raw).decode()}},
                         {'type': 'text', 'text': row['prompt']}]}], 'temperature': 0, 'max_tokens': 64,
                         'chat_template_kwargs': {'enable_thinking': False}})
                     response = self.cli('job', 'chat', job_id, '--spec', str(request_path), '--timeout-seconds', '120', timeout=150)
@@ -407,6 +422,7 @@ class Workflow:
                     if not isinstance(answer, str) or not answer.strip() or choice['finish_reason'] != 'stop':
                         raise RuntimeError('Incomplete or empty model answer')
                     observed = {'index': index, 'source_index': row['metadata']['source_index'],
+                        'request_image_sha256': digest(raw),
                         'answer_type': row['metadata']['answer_type'], 'reference': row['completion'],
                         'prediction': answer, 'served_model': response['model'], 'finish_reason': choice['finish_reason'],
                         **scores(answer, row['completion'])}
@@ -427,7 +443,7 @@ class Workflow:
         base = self.evaluate('base', rows)
         lora = self.evaluate('lora', rows, checkpoint)
         for before, after in zip(base, lora, strict=True):
-            if any(before[key] != after[key] for key in ('index', 'source_index', 'reference')):
+            if any(before[key] != after[key] for key in ('index', 'source_index', 'reference', 'request_image_sha256')):
                 raise RuntimeError('Unpaired evaluation answers')
         before, after = summary(base), summary(lora)
         gain = after['exact_match'] - before['exact_match']

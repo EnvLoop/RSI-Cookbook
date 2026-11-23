@@ -106,7 +106,9 @@ vLLM runtime's prebuilt GLM LoRA capability handles the fused projection mapping
 NF4 base weights are not exported with the adapter and are not required by the
 inference Recipe. Scores can differ from the NF4 training-process comparison.
 Both inference Jobs use the same fixed empty-thinking GLM template, temperature
-0 and a 64-token answer limit; images are sent as data URLs. Empty or truncated
+0 and a 64-token answer limit. Images use the training Recipe's RGB conversion
+and 262144-pixel LANCZOS bound, then lossless PNG data URLs; paired answers record
+and compare the exact request-image hashes. Empty or truncated
 answers fail acceptance rather than being silently excluded.
 
 The complete workflow has a four-hour wall-clock deadline and automatic retries
