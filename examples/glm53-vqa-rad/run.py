@@ -420,7 +420,9 @@ class Workflow:
                         {'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,' + base64.b64encode(raw).decode()}},
                         {'type': 'text', 'text': row['prompt']}]}], 'temperature': 0, 'max_tokens': 64,
                         'chat_template_kwargs': {'enable_thinking': False}})
-                    response = self.cli('job', 'chat', job_id, '--spec', str(request_path), '--timeout-seconds', '120', timeout=150)
+                    request_timeout = 300 if index == 0 else 120
+                    response = self.cli('job', 'chat', job_id, '--spec', str(request_path),
+                                        '--timeout-seconds', str(request_timeout), timeout=request_timeout + 30)
                     write_json(self.output / f'{role}-response-{index:02d}.json', response)
                     choice = response['choices'][0]
                     answer = choice['message'].get('content')
