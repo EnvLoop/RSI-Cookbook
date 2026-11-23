@@ -45,7 +45,7 @@ branch do not change the split. Install the compatible CPU preparation packages
 in a separate environment; Unsloth and CUDA packages are unnecessary here:
 
 ```bash
-python -m pip install "envloop-cli[asset,chat]" "torch==2.13.0" \
+python -m pip install "envloop-cli[asset,chat]" "torch==2.13.0" "torchvision==0.28.0" \
   "transformers==5.17.0" "trl==0.29.1" "pillow==13.0.0" \
   "pyarrow==25.0.1" "huggingface-hub==1.33.0" "hf-xet==1.7.0"
 python examples/glm53-vqa-rad/prepare.py --recipe-source "$RECIPE_SOURCE" \
@@ -109,8 +109,10 @@ Both inference Jobs use the same fixed empty-thinking GLM template, temperature
 0 and a 64-token answer limit; images are sent as data URLs. Empty or truncated
 answers fail acceptance rather than being silently excluded.
 
-The complete workflow has a four-hour wall-clock deadline, each Job has a
-90-minute limit, and automatic retries are disabled. Image pulling, model
+The complete workflow has a four-hour wall-clock deadline and automatic retries
+are disabled. Training has a 90-minute JobSpec timeout. Inference endpoints do not
+accept `params.timeout_seconds`; the caller enforces a 90-minute deadline for
+each Job and stops it through the public API. Image pulling, model
 downloading and model loading consume paid time. The `--max-cost-usd` guard reads
 platform-reported costs with a 10% stopping margin; this is not a hard real-time
 Provider invoice cap. Account charging, platform credit and actual cloud spend

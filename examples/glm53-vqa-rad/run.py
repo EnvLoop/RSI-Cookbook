@@ -188,6 +188,8 @@ class Workflow:
             raise TimeoutError('Workflow deadline reached')
         costs = {}
         for role, entry in self.jobs.items():
+            if not entry.get('released') and time.time() >= entry['deadline_unix']:
+                raise TimeoutError(f'{role} deadline reached')
             if not entry.get('job_id'):
                 continue
             job = self.cli('job', 'get', entry['job_id'])
@@ -228,7 +230,7 @@ class Workflow:
             signature = {key: params[key] for key in params if key != 'timeout_seconds'}
             if self.report.setdefault('inference_config', signature) != signature:
                 raise RuntimeError('Base and LoRA inference settings differ')
-        self.jobs[role] = {'type': kind, 'request_id': request_id}
+        self.jobs[role] = {'type': kind, 'request_id': request_id, 'deadline_unix': time.time() + 5400}
         self.save()
         receipt = self.cli('job', 'submit', '--type', kind, '--spec', str(path))
         self.jobs[role]['job_id'] = receipt['job_id']
@@ -373,7 +375,7 @@ class Workflow:
 
     def evaluate(self, role: str, rows: list[dict[str, Any]], checkpoint: dict[str, Any] | None = None) -> list[dict[str, Any]]:
         job_id = self.submit(role, 'inference', inputs={'checkpoint': checkpoint} if checkpoint else {},
-            params={'tensor_parallel_size': 4, 'timeout_seconds': 5400, 'max_retries': 0},
+            params={'tensor_parallel_size': 4, 'max_retries': 0},
             scaling={'min_replicas': 1, 'max_replicas': 1})
         predictions = []
         try:
