@@ -5,7 +5,7 @@ Run PCB-Bench Task 2 with `el` and a project-scoped EnvLoop API key.
 1. Read the fixed PCB-Bench questions and board images.
 2. Evaluate Qwen3.8-27B on 20 dev and 20 held-out questions using `el job chat`.
 3. Verify a pinned public 60-row training Dataset or prepare a private copy for local or staging use.
-4. Submit 120 LoRA SFT steps using the platform's `envloop/pre-train-vlm-sft` Recipe.
+4. Submit 120 LoRA SFT steps using the platform's `envloop/train-vlm-sft` Recipe.
 5. Verify the worker-published Checkpoint.
 6. Serve the adapter using `envloop/qwen38-27b-vlm` and score the same 40 questions.
 7. Release every GPU Job and write JSON receipts under `outputs/pcb-vlm-sft/`.
