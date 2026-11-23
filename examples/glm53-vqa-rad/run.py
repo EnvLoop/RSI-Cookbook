@@ -209,7 +209,7 @@ class Workflow:
         assets = self.report['assets']
         request_id = f'glm53-vqarad-{role}-{self.run_id}'
         resources = TRAIN_RESOURCES if kind == 'train' else INFERENCE_RESOURCES
-        spec = {'schema': 'envloop.job/v2', 'type': kind, 'name': f'glm53-vqarad-{role}',
+        spec = {'schema': 'envloop.job/v2', 'type': kind, 'name': f'glm53-vqarad-{role}-{self.run_id[:8]}',
             'runner': assets['runner'].removeprefix('envloop://runners/'),
             'recipe': assets[kind]['uri'].removeprefix('envloop://recipes/'),
             'resources': resources, **fields}
