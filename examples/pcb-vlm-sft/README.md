@@ -4,7 +4,7 @@ Run PCB-Bench Task 2 with `el` and a project-scoped EnvLoop API key.
 
 1. Read the fixed PCB-Bench questions and board images.
 2. Evaluate Qwen3.8-27B on 20 dev and 20 held-out questions using `el job chat`.
-3. Upload and verify a 60-row private training Dataset using `el dataset`.
+3. Verify a pinned public 60-row training Dataset or prepare a private copy for local or staging use.
 4. Submit 120 LoRA SFT steps using the platform's `envloop/pre-train-vlm-sft` Recipe.
 5. Verify the worker-published Checkpoint.
 6. Serve the adapter using `envloop/qwen38-27b-vlm` and score the same 40 questions.
@@ -75,6 +75,29 @@ resource is not released, or the held-out F1 gain is below `+0.03`.
 
 `--plan` verifies the source dataset and prints the fixed split without
 connecting to the platform. Set `EL` or `--cli` if `el` is outside your `PATH`.
+
+## Production
+
+Set `ENVLOOP_PROD_BASE_URL=https://api.envloop.ai` and provide
+`ENVLOOP_PROD_API_KEY`, `ENVLOOP_PROD_WORKSPACE_ID`, and
+`ENVLOOP_PROD_PROJECT_ID` for your own project. Use a copy of `assets.toml`
+with the production public Runner and Recipe refs. In `[assets]`, set `dataset`
+to the pinned public PCB-Bench Task 2 training Dataset URI and `dataset_sha256`
+to its `train/records.jsonl` SHA-256. The bundled config points at the staging
+versions. The PCB-Bench Git checkout supplies the held-out questions and their
+board images for scoring.
+
+```bash
+python examples/pcb-vlm-sft/run.py --env prod --config pcb-prod.toml \
+  --check --output outputs/pcb-prod-preflight
+python examples/pcb-vlm-sft/run.py --env prod --config pcb-prod.toml \
+  --pcb-source outputs/PCB-Bench --confirm-paid --max-cost-usd 50 \
+  --output outputs/pcb-prod
+```
+
+Production preflight requires public Runner, Recipe, and training Dataset
+versions and verifies the Dataset download. Public assets are readable from
+your own EnvLoop project. Jobs use that project's API key and budget.
 
 ## Local validation
 

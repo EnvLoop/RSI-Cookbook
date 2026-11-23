@@ -226,6 +226,8 @@ class Smoke:
         if (row['status'] != 'ready' or row.get('native_ready') is not True
                 or f"envloop://runners/{row['name']}@{row['revision']}" != runner):
             raise RuntimeError(f'The pinned Bash Runner is not ready: {runner}')
+        if self.args.env == 'prod' and row.get('visibility') != 'public':
+            raise RuntimeError(f'The pinned Bash Runner is not public: {runner}')
         assets = self.report['assets']
         assets['runner'] = runner.removeprefix('envloop://runners/')
         for role in ('train', 'inference'):
@@ -236,7 +238,24 @@ class Smoke:
             if (asset['status'] != 'ready' or asset['uri'] != uri
                     or asset['manifest_sha256'] != uri.rsplit('@', 1)[1]):
                 raise RuntimeError(f'The pinned {role} Recipe is not ready: {uri}')
+            if self.args.env == 'prod' and asset.get('visibility') != 'public':
+                raise RuntimeError(f'The pinned {role} Recipe is not public: {uri}')
             assets[role] = {key: asset[key] for key in ('uri', 'manifest_sha256')}
+        if 'dataset' in refs or 'dataset_sha256' in refs or self.args.env == 'prod':
+            uri = refs.get('dataset')
+            checksum = refs.get('dataset_sha256')
+            if not isinstance(uri, str) or not re.fullmatch(r'envloop://datasets/[^@\s]+@[^@/\s]+', uri):
+                raise ValueError('assets.dataset must pin a public PCB-Bench Dataset version')
+            if not isinstance(checksum, str) or not re.fullmatch(r'[0-9a-f]{64}', checksum):
+                raise ValueError('assets.dataset_sha256 must pin the SHA-256 of train/records.jsonl')
+            asset = self.read(lambda: self.cli('dataset', 'get', uri), uri)['asset']
+            if asset['status'] != 'ready' or asset['uri'] != uri or asset.get('visibility') != 'public':
+                raise RuntimeError(f'The pinned PCB-Bench Dataset is not ready and public: {uri}')
+            manifest = asset['details']['manifest']
+            if (manifest['source'] != {'repository': PCB_SOURCE, 'commit': PCB_REVISION}
+                    or manifest['config'] != 'default' or manifest['splits'].get('train') != 'train/records.jsonl'):
+                raise RuntimeError('The pinned Dataset must contain the fixed PCB-Bench train split')
+            self.verify_training_data({key: asset[key] for key in ('uri', 'manifest_sha256')}, checksum)
         self.save()
 
     def read(self, method: Callable[[], dict[str, Any]], identifier: str = 'preflight') -> dict[str, Any]:
@@ -424,10 +443,15 @@ class Smoke:
         return answers
 
     def prepare(self, cases: list[Question]) -> dict[str, Any]:
+        shared = self.report['assets'].get('dataset')
+        if shared is not None:
+            return {key: shared[key] for key in ('uri', 'manifest_sha256', 'config', 'split')}
         manifest, files, checksum = write_training_data(self.output / 'dataset', cases, self.run_id)
         result = self.cli('dataset', 'create', '--file', str(manifest), '--directory', str(files),
                           '--wait', '--timeout', '300', timeout=330)
-        dataset = self.owned_asset(result['asset'])
+        return self.verify_training_data(self.owned_asset(result['asset']), checksum)
+
+    def verify_training_data(self, dataset: dict[str, Any], checksum: str) -> dict[str, Any]:
         rows = self.cli('dataset', 'file', 'list', dataset['uri'])['items']
         if len(rows) != 1 or rows[0]['path'] != 'train/records.jsonl' or rows[0]['sha256'] != checksum:
             raise RuntimeError('Published train file does not match the generated data')
@@ -436,9 +460,10 @@ class Smoke:
         verified = path.read_bytes()
         if digest(verified) != checksum or len(verified.splitlines()) != 60:
             raise RuntimeError('Downloaded train data does not match 60 fixed records')
-        self.report['assets']['dataset'] = {**dataset, 'sha256': checksum, 'rows': 60}
+        selection = {**dataset, 'config': 'default', 'split': 'train'}
+        self.report['assets']['dataset'] = {**selection, 'sha256': checksum, 'rows': 60}
         self.save()
-        return {**dataset, 'config': 'default', 'split': 'train'}
+        return selection
 
     def recover_baseline(self, cases: list[Question]) -> list[dict[str, Any]]:
         baseline: Path = self.args.baseline_dir.resolve()
@@ -532,7 +557,7 @@ class Smoke:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--env', choices=('local', 'staging'), default='staging')
+    parser.add_argument('--env', choices=('local', 'staging', 'prod'), default='staging')
     parser.add_argument('--base-url')
     parser.add_argument('--config', type=Path, default=Path(__file__).with_name('assets.toml'))
     parser.add_argument('--pcb-source', type=Path, default=ROOT / 'outputs/PCB-Bench')
@@ -570,7 +595,7 @@ def main() -> int:
         except (Exception, KeyboardInterrupt) as error:
             smoke.report.update(status='failed', error_type=type(error).__name__,
                                 error_code=getattr(error, 'code', None))
-            if isinstance(error, (RuntimeError, TimeoutError)) and not getattr(error, 'response', None):
+            if isinstance(error, (RuntimeError, TimeoutError, ValueError)) and not getattr(error, 'response', None):
                 smoke.report['error'] = str(error)
             print('FAILED', type(error).__name__, getattr(error, 'code', None), smoke.report.get('error', ''), flush=True)
         finally:
