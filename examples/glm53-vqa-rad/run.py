@@ -120,6 +120,15 @@ def summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
     return result
 
 
+def training_metrics(path: Path) -> dict[str, Any]:
+    metrics = [json.loads(line) for line in path.read_text().splitlines()]
+    losses = [row['data']['loss'] for row in metrics]
+    if ([row['step'] for row in metrics] != list(range(1, 33))
+            or not all(type(loss) in (int, float) and math.isfinite(loss) for loss in losses)):
+        raise RuntimeError('Expected 32 finite optimizer losses')
+    return {'steps': len(metrics), 'first_loss': losses[0], 'final_loss': losses[-1]}
+
+
 class Workflow:
     def __init__(self, args: argparse.Namespace, home: str) -> None:
         self.args = args
@@ -387,12 +396,7 @@ class Workflow:
         paths = list((self.output / 'train-artifacts').rglob('native-metrics.jsonl'))
         if len(paths) != 1:
             raise RuntimeError('Missing native training metrics')
-        metrics = [json.loads(line) for line in paths[0].read_text().splitlines()]
-        if ([row['step'] for row in metrics] != list(range(1, 33))
-                or not all(math.isfinite(row['loss']) for row in metrics)):
-            raise RuntimeError('Expected 32 finite optimizer losses')
-        self.report['training'] = {'job_id': job_id, 'steps': 32, 'first_loss': metrics[0]['loss'],
-                                   'final_loss': metrics[-1]['loss']}
+        self.report['training'] = {'job_id': job_id, **training_metrics(paths[0])}
         self.report['assets']['checkpoint'] = checkpoint
         self.save()
         return checkpoint
