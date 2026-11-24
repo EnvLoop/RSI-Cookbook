@@ -39,7 +39,7 @@ sampling training data, verifies the source Parquet hashes, and performs real
 GLM processor/collator checks on CPU.
 
 Clone `EnvLoop/envloop-recipe`, including the NF4 inference source commit
-`619d675be846b1598d2b5ff6aa4eedd95bb1c125`. Keep its history available: data
+`e9a792ddebe0e98a60f8bf01f1c9a8fabefaa27c`. Keep its history available: data
 preparation remains pinned to `91b704a15a2738773c4b96f26a51d1cb54a2d3a4`.
 The preparation helper reads its Git
 objects into a temporary source closure, so uncommitted changes and the active
