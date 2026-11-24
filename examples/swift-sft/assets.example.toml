@@ -1,7 +1,7 @@
 [assets]
 runner = "envloop://runners/envloop/bash@RUNNER_COMMIT"
 recipe = "envloop://recipes/envloop/train-swift-sft@RECIPE_DIGEST"
-image = "ghcr.io/envloop/envhub-train-infer:SWIFT_CANDIDATE@sha256:IMAGE_DIGEST"
+image = "ghcr.io/envloop/envhub-train-infer:py3.12-torch2.14.0-cu13.0-vllm0.33.0-trl1.18.0-swift4.6.1-20261124-beta1@sha256:5227db02fb887bc60bac2d9b3559b649c5079e9243571d83acff6aae320a657e"
 
 [model]
 name = "Qwen/Qwen2.5-0.5B-Instruct"

@@ -10,11 +10,10 @@ Use Python 3.12+ and install `envloop-cli[asset]`. Start with the offline plan.
 python examples/swift-sft/run.py --plan
 ```
 
-Copy `assets.example.toml` and fill in the full Bash Runner commit, the published
-Swift Recipe digest, and the Swift-enabled unified image tag and digest. The
-project needs access to those assets and read access to the image registry.
-The model declaration pins Qwen2.5-0.5B-Instruct to a full Hugging Face commit
-and selects its Swift chat template.
+Copy `assets.example.toml` and fill in the full Bash Runner commit and the
+published Swift Recipe digest. The example pins a Swift-enabled unified image
+and a full Hugging Face commit for Qwen2.5-0.5B-Instruct, with its Swift chat
+template. The project needs access to the assets and the image registry.
 Run the workflow from a Git checkout so the generated Dataset can record the
 commit containing the synthetic records.
 
