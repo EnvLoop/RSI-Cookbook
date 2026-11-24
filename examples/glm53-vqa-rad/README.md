@@ -39,7 +39,7 @@ sampling training data, verifies the source Parquet hashes, and performs real
 GLM processor/collator checks on CPU.
 
 Clone `EnvLoop/envloop-recipe`, including the NF4 inference source commit
-`d37a42c5c446316e8a37449b9e3af87298c6b243`. Keep its history available: data
+`21e6bc00e072aa6b6a49a1d941f1bae44750c71e`. Keep its history available: data
 preparation remains pinned to `91b704a15a2738773c4b96f26a51d1cb54a2d3a4`.
 The preparation helper reads its Git
 objects into a temporary source closure, so uncommitted changes and the active
@@ -92,13 +92,14 @@ python examples/glm53-vqa-rad/run.py --env local --config glm53-assets.toml \
 ```
 
 For staging, change `--env` and set the four `ENVLOOP_STAGING_*` values. This
-example defaults to four H200 GPUs for vLLM, two for training and the reference,
+example does not operate production.
+
+The example defaults to four H200 GPUs for vLLM, two for training and the reference,
 512 GiB host RAM and 32 GiB shared memory. Set `--inference-gpus`, `--memory-gib`
 and `--shm-gib` to change the actual JobSpecs; vLLM tensor parallelism follows
 the requested GPU count. Use `--plan` to inspect these requests before execution.
 Host RAM is separate from GPU memory. Check loading peaks when reducing either.
-This
-example does not operate production. Supply `--dataset IMMUTABLE_URI` to reuse a
+Supply `--dataset IMMUTABLE_URI` to reuse a
 published Dataset; both downloaded splits must match the local prepared bytes.
 To complete independent evaluation of an existing training run without paying to
 train again, also pass `--checkpoint IMMUTABLE_CHECKPOINT_URI`. The checkpoint
