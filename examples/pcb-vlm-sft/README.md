@@ -104,3 +104,19 @@ your own EnvLoop project. Jobs use that project's API key and budget.
 Use `--env local` with the local `ENVLOOP_LOCAL_*` variables, public `/api`
 URL, and a local project key. Pass `--config PATH` for the Runner and Recipe
 versions published in that project. Each run uses a temporary private CLI home.
+
+### Qwen3.5-4B
+
+Set `assets.train` to your project's pinned `envloop/train-vlm-sft` Recipe and
+`assets.inference` to its pinned `envloop/qwen35-4b-vlm` Recipe. The cookbook
+supplies the selected model, its full revision, and LoRA targets to the shared
+training Recipe. The 4B run uses the same PCB-Bench board split, rank-16 LoRA,
+120 training steps and held-out F1 threshold as the 27B run.
+
+```bash
+python examples/pcb-vlm-sft/run.py --env local --model qwen35-4b \
+  --config pcb-4b-local.toml --confirm-paid --output outputs/pcb-qwen35-4b
+```
+
+`--no-cost-cap` removes the cookbook's cost cap for an explicitly confirmed
+local run. Platform billing and resource policies still apply.
