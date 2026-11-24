@@ -11,9 +11,10 @@ python examples/swift-sft/run.py --plan
 ```
 
 Copy `assets.example.toml` and fill in the full Bash Runner commit, the published
-Swift Recipe digest, the Swift-enabled unified image tag and digest, and the full
-Hugging Face model commit. The project needs access to those assets and read
-access to the image registry. The default model declaration uses Qwen2.5-0.5B-Instruct.
+Swift Recipe digest, and the Swift-enabled unified image tag and digest. The
+project needs access to those assets and read access to the image registry.
+The model declaration pins Qwen2.5-0.5B-Instruct to a full Hugging Face commit
+and selects its Swift chat template.
 Run the workflow from a Git checkout so the generated Dataset can record the
 commit containing the synthetic records.
 

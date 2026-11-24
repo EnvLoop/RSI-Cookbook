@@ -131,7 +131,8 @@ class Workflow:
     def submit(self, dataset):
         parameters = {
             'trainer': 'swift', 'model': self.model['name'], 'model_revision': self.model['revision'],
-            'swift_model_type': self.model['swift_model_type'], 'target_modules': self.model['target_modules'],
+            'swift_model_type': self.model['swift_model_type'], 'swift_template': self.model['swift_template'],
+            'target_modules': self.model['target_modules'],
             'image': self.assets['image'], 'max_steps': STEPS, 'max_length': 256,
             'lora_rank': 8, 'lora_alpha': 16, 'timeout_seconds': 1800, 'max_retries': 0,
         }

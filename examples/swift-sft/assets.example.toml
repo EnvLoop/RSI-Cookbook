@@ -5,6 +5,7 @@ image = "ghcr.io/envloop/envhub-train-infer:SWIFT_CANDIDATE@sha256:IMAGE_DIGEST"
 
 [model]
 name = "Qwen/Qwen2.5-0.5B-Instruct"
-revision = "HF_COMMIT"
+revision = "7ae557604adf67be50417f59c2c2f167def9a775"
 swift_model_type = "qwen2"
+swift_template = "qwen2_5"
 target_modules = ["q_proj", "v_proj"]
