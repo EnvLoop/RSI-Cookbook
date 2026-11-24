@@ -1,0 +1,10 @@
+[assets]
+runner = "envloop://runners/envloop/bash@RUNNER_COMMIT"
+recipe = "envloop://recipes/envloop/train-swift-sft@RECIPE_DIGEST"
+image = "ghcr.io/envloop/envhub-train-infer:SWIFT_CANDIDATE@sha256:IMAGE_DIGEST"
+
+[model]
+name = "Qwen/Qwen2.5-0.5B-Instruct"
+revision = "HF_COMMIT"
+swift_model_type = "qwen2"
+target_modules = ["q_proj", "v_proj"]
