@@ -185,14 +185,26 @@ class Workflow:
                             str(self.args.output / 'checkpoint'), timeout=330)
         if download['verified'] is not True:
             raise RuntimeError('Checkpoint download verification failed')
+        metrics_name = 'native-metrics.jsonl'
+        trial_id = trial['trial_id']
+        record, = (item for item in self.pages('trial', 'artifact', 'list', trial_id)
+                   if item['name'] == metrics_name and item['upload_state'] == 'uploaded')
+        ref = record['artifact_ref']
+        file, = (item for item in self.pages('trial', 'artifact', 'file', 'list', ref)
+                 if item['path'] == metrics_name)
         artifacts = self.args.output / 'artifacts'
-        self.cli('trial', 'artifact', 'download', trial['trial_id'], '--output', str(artifacts), timeout=330)
-        metrics, = artifacts.rglob('native-metrics.jsonl')
-        observations = [json.loads(line) for line in metrics.read_text().splitlines()]
+        artifacts.mkdir()
+        metrics = artifacts / metrics_name
+        self.cli('trial', 'artifact', 'download', '--ref', ref, '--file-id', file['file_id'],
+                 '--output', str(metrics), timeout=330)
+        raw = metrics.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != file['sha256']:
+            raise RuntimeError('Optimizer metrics download verification failed')
+        observations = [json.loads(line) for line in raw.splitlines()]
         if ([row['step'] for row in observations] != list(range(1, STEPS + 1))
                 or not all(math.isfinite(row['data']['loss']) for row in observations)):
             raise RuntimeError('Expected one finite loss per optimizer step')
-        self.report.update(checkpoint=checkpoint['uri'], trial_id=trial['trial_id'], observations=observations)
+        self.report.update(checkpoint=checkpoint['uri'], trial_id=trial_id, observations=observations)
 
     def release(self):
         request_id = self.report.get('request_id')
