@@ -26,8 +26,10 @@ ROOT = Path(__file__).resolve().parents[2]
 PCB_SOURCE = 'https://github.com/digailab/PCB-Bench'
 PCB_REVISION = '7a4e48505c3f80b107dd798ee9ff71898886f4a9'
 PCB_TASK = 'Task2-Image-Text-QA_and_CQ_evaluation'
-MODEL = 'Qwen/Qwen3.8-27B'
-MODEL_REVISION = '1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0'
+MODELS = {
+    'qwen38-27b': ('Qwen/Qwen3.8-27B', '1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0', 'pcb-task2-qwen38'),
+    'qwen35-4b': ('Qwen/Qwen3.5-4B', '851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a', 'pcb-task2-qwen35-4b'),
+}
 SPLITS = {
     'train': {'bm2.routed.png', 'interf_u.png', 'kit-dev-coldfire-xilinx_5213.png',
               'output.bm2.artificial_drv.png', 'output.test_16net_2layer_drv.png', 'sonde xilinx.png'},
@@ -173,6 +175,7 @@ class Smoke:
                 raise ValueError(f'Missing EnvLoop setting for {args.env}: {name}')
             connection['ENVLOOP_' + name] = value
         self.args = args
+        self.model, self.model_revision, self.checkpoint_name = MODELS[args.model]
         self.output: Path = args.output.resolve()
         self.env = os.environ.copy()
         self.env.update(connection, ENVLOOP_HOME=str(home))
@@ -184,8 +187,8 @@ class Smoke:
         self.run_id = uuid4().hex
         self.jobs: dict[str, dict[str, Any]] = {}
         self.report: dict[str, Any] = {'status': 'running', 'env': args.env, 'scope': self.owner,
-            'base_url': base_url, 'run_id': self.run_id, 'model': MODEL, 'pcb_source': PCB_SOURCE,
-            'model_revision': MODEL_REVISION, 'pcb_revision': PCB_REVISION,
+            'base_url': base_url, 'run_id': self.run_id, 'model': self.model, 'pcb_source': PCB_SOURCE,
+            'model_revision': self.model_revision, 'pcb_revision': PCB_REVISION,
             'driver_revision': git(ROOT, 'rev-parse', 'HEAD').decode().strip(),
             'jobs': self.jobs, 'commands': [], 'assets': {}, 'max_cost_usd': args.max_cost_usd}
         self.last_cost_check = 0.0
@@ -202,6 +205,13 @@ class Smoke:
                                     capture_output=True, text=True, timeout=timeout)
             entry['returncode'] = result.returncode
             if result.returncode:
+                if args[:2] == ('job', 'get') and result.stdout.strip():
+                    try:
+                        job = json.loads(result.stdout)
+                    except json.JSONDecodeError:
+                        job = None
+                    if isinstance(job, dict) and job.get('job_id') == args[2] and job.get('status') in TERMINAL:
+                        return job
                 raise CliError(args, result.stderr)
             return json.loads(result.stdout)
         finally:
@@ -291,7 +301,7 @@ class Smoke:
             costs[role] = total
         self.report['observed_costs_usd'] = costs
         self.save()
-        if sum(costs.values()) >= self.args.max_cost_usd * 0.9:
+        if self.args.max_cost_usd is not None and sum(costs.values()) >= self.args.max_cost_usd * 0.9:
             raise RuntimeError('Observed spend reached the stop threshold')
 
     def submit(self, role: str, kind: str, **fields: Any) -> str:
@@ -310,6 +320,9 @@ class Smoke:
             raise RuntimeError('Expected a digest-pinned one-GPU Job')
         if self.report.setdefault('gpu_image', image) != image:
             raise RuntimeError('The training and inference images differ')
+        revision_key = 'revision' if kind == 'inference' else 'model_revision'
+        if (frozen['params']['model'], frozen['params'][revision_key]) != (self.model, self.model_revision):
+            raise RuntimeError(f'The resolved {kind} Recipe does not match the selected model revision')
         if kind == 'inference' and frozen['params']['engine_args']['image_per_prompt'] != 1:
             raise RuntimeError('Expected the VLM image request mode')
         path = self.output / (role + '-request.json')
@@ -496,12 +509,12 @@ class Smoke:
         return answers
 
     def train(self, dataset: dict[str, Any]) -> dict[str, Any]:
+        budget = {} if self.args.max_cost_usd is None else {'budget': {'max_cost_usd': self.args.max_cost_usd / 2}}
         job_id = self.submit('train', 'train', inputs={'train_dataset': dataset},
-            params={'model': MODEL, 'model_revision': MODEL_REVISION, 'target_modules': ['q_proj', 'v_proj'],
+            params={'model': self.model, 'model_revision': self.model_revision, 'target_modules': ['q_proj', 'v_proj'],
                     'max_steps': 120, 'max_length': 2048, 'lora_rank': 16, 'learning_rate': 0.0002,
                     'stop_on_loss_decrease': False, 'timeout_seconds': 3600, 'max_retries': 0},
-            repeat=1, budget={'max_cost_usd': self.args.max_cost_usd / 2},
-            outputs={'model': 'smoke/pcb-task2-qwen38', 'revision': self.run_id})
+            repeat=1, outputs={'model': 'smoke/' + self.checkpoint_name, 'revision': self.run_id}, **budget)
         self.wait('train', 4500)
         self.release('train')
         checkpoints = list(self.pages('checkpoint', 'list', '--job-id', job_id))
@@ -559,19 +572,25 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--env', choices=('local', 'staging', 'prod'), default='staging')
     parser.add_argument('--base-url')
+    parser.add_argument('--model', choices=MODELS, default='qwen38-27b')
     parser.add_argument('--config', type=Path, default=Path(__file__).with_name('assets.toml'))
     parser.add_argument('--pcb-source', type=Path, default=ROOT / 'outputs/PCB-Bench')
     parser.add_argument('--cli', default=os.environ.get('EL', 'el'))
     parser.add_argument('--output', type=Path, default=ROOT / 'outputs/pcb-vlm-sft')
     parser.add_argument('--baseline-dir', type=Path)
-    parser.add_argument('--max-cost-usd', type=float, default=50)
+    cost = parser.add_mutually_exclusive_group()
+    cost.add_argument('--max-cost-usd', type=float, default=50)
+    cost.add_argument('--no-cost-cap', action='store_const', const=None, dest='max_cost_usd')
     parser.add_argument('--confirm-paid', action='store_true')
     parser.add_argument('--plan', action='store_true')
     parser.add_argument('--check', action='store_true', help='Check API access and asset versions without submitting Jobs')
     args = parser.parse_args()
     if not (args.plan or args.check or args.confirm_paid):
         parser.error('GPU smoke requires --confirm-paid')
-    if not math.isfinite(args.max_cost_usd) or not 1 <= args.max_cost_usd <= 50:
+    if args.max_cost_usd is None:
+        if args.env != 'local' or not args.confirm_paid:
+            parser.error('--no-cost-cap requires --env local and --confirm-paid')
+    elif not math.isfinite(args.max_cost_usd) or not 1 <= args.max_cost_usd <= 50:
         parser.error('--max-cost-usd must be in [1, 50]')
     if not args.check and not args.pcb_source.exists():
         raise SystemExit(f'PCB-Bench checkout is missing: {args.pcb_source}. Clone it at that path first.')
