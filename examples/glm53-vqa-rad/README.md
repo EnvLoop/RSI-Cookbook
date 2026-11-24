@@ -39,7 +39,7 @@ sampling training data, verifies the source Parquet hashes, and performs real
 GLM processor/collator checks on CPU.
 
 Clone `EnvLoop/envloop-recipe`, including the NF4 inference source commit
-`ed3d4e12ef1e9e18a862054e38cd0cc26dc8648f`. Keep its history available: data
+`91829bb7cf11d37e9bbc0b8d0f29e87574382d9c`. Keep its history available: data
 preparation remains pinned to `91b704a15a2738773c4b96f26a51d1cb54a2d3a4`.
 The preparation helper reads its Git
 objects into a temporary source closure, so uncommitted changes and the active
@@ -103,7 +103,9 @@ For a training-runtime reference, also publish
 to its immutable URI, and pass `--compare-baseline`. This runs two additional
 Inference Jobs, one base and one with the same published adapter, using the
 training Recipe's Unsloth/Transformers NF4 loader and generation path. All four
-Jobs receive the same 16 questions and image bytes. The report includes reference
+Jobs receive the same 16 questions and image bytes. The reference Jobs run first
+so a reference-runtime failure stops before allocating the larger vLLM Jobs.
+The report includes reference
 scores and paired predictions; acceptance additionally requires every normalized
 greedy answer to agree with the corresponding vLLM answer. This checks public
 outputs on the fixed subset; it does not establish logit or kernel equivalence.

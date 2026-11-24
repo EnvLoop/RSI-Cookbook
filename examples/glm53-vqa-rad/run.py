@@ -461,6 +461,11 @@ class Workflow:
         self.preflight()
         dataset = self.prepare(files)
         checkpoint = self.report['assets'].get('checkpoint') or self.train(dataset)
+        reference_base: list[dict[str, Any]] = []
+        reference_lora: list[dict[str, Any]] = []
+        if self.args.compare_baseline:
+            reference_base = self.evaluate('reference-base', rows, reference=True)
+            reference_lora = self.evaluate('reference-lora', rows, checkpoint, reference=True)
         base = self.evaluate('base', rows)
         lora = self.evaluate('lora', rows, checkpoint)
         for before, after in zip(base, lora, strict=True):
@@ -478,8 +483,6 @@ class Workflow:
             for old, new in zip(base, lora, strict=True)])
         self.save()
         if self.args.compare_baseline:
-            reference_base = self.evaluate('reference-base', rows, reference=True)
-            reference_lora = self.evaluate('reference-lora', rows, checkpoint, reference=True)
             alignment: dict[str, Any] = {'scope': 'Normalized greedy answers on the fixed holdout; not logit equivalence'}
             paired = []
             for name, served, expected in [('base', base, reference_base), ('lora', lora, reference_lora)]:
