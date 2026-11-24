@@ -38,8 +38,10 @@ Its fixed algorithm removes every image appearing in the full test split before
 sampling training data, verifies the source Parquet hashes, and performs real
 GLM processor/collator checks on CPU.
 
-Clone `EnvLoop/envloop-recipe`, including commit
-`91b704a15a2738773c4b96f26a51d1cb54a2d3a4`. The preparation helper reads its Git
+Clone `EnvLoop/envloop-recipe`, including the NF4 inference source commit
+`e5183c8c2c46b0b924160488ff795bab42ac6d3a`. Keep its history available: data
+preparation remains pinned to `91b704a15a2738773c4b96f26a51d1cb54a2d3a4`.
+The preparation helper reads its Git
 objects into a temporary source closure, so uncommitted changes and the active
 branch do not change the split. Install the compatible CPU preparation packages
 in a separate environment; Unsloth and CUDA packages are unnecessary here:
@@ -69,7 +71,9 @@ python examples/glm53-vqa-rad/run.py --plan --data-dir outputs/glm53-prepared
 
 Copy `assets.toml` and configure immutable Runner/Recipe refs visible to your own
 project. The Runner must be a ready `envloop/bash` revision with inference and
-training support. Publish the GLM Train and Inference Recipe directories from a
+training support and the pinned vLLM 0.33.0 execution image. Publish
+`envloop_recipe/recipes/train/glm53-flash-unsloth-sft` and
+`envloop_recipe/recipes/inference/glm53-flash-vlm` from a
 full committed source revision using `el recipe create --directory DIRECTORY
 --revision FULL_COMMIT --wait`; fill in the returned immutable URIs. Publication
 does not run a GPU Job. A ready Recipe from another project still requires access.
@@ -94,17 +98,33 @@ To complete independent evaluation of an existing training run without paying to
 train again, also pass `--checkpoint IMMUTABLE_CHECKPOINT_URI`. The checkpoint
 must be a durable worker publication, not external model metadata.
 
+For a training-runtime reference, also publish
+`envloop_recipe/recipes/inference/glm53-flash-nf4-baseline`, set `assets.baseline`
+to its immutable URI, and pass `--compare-baseline`. This runs two additional
+Inference Jobs, one base and one with the same published adapter, using the
+training Recipe's Unsloth/Transformers NF4 loader and generation path. All four
+Jobs receive the same 16 questions and image bytes. The report includes reference
+scores and paired predictions; acceptance additionally requires every normalized
+greedy answer to agree with the corresponding vLLM answer. This checks public
+outputs on the fixed subset; it does not establish logit or kernel equivalence.
+The Unsloth Recipe is a temporary reference; the normal inference path uses vLLM.
+
 ## Resources, costs and failure handling
 
 Training uses 2×H200 with Unsloth NF4, 32 CPUs, 512 GiB host RAM, 700 GiB disk,
 32 GiB shared memory, rank-8 language-attention LoRA, microbatch 1 and accumulation
 4. The frozen vision tower is still used for image-conditioned SFT.
 
-Each inference Job uses 4×H200 with the official FP8 base, the same RAM/disk,
+Each vLLM inference Job uses 4×H200 with an NF4 base, the same RAM/disk,
 tensor parallelism 4, one concurrent sequence and 4096 context tokens. The shared
 vLLM runtime's prebuilt GLM LoRA capability handles the fused projection mapping.
-NF4 base weights are not exported with the adapter and are not required by the
-inference Recipe. Scores can differ from the NF4 training-process comparison.
+The Recipe converts the pinned official block-FP8 source to BF16 before NF4
+quantization, retaining the training loader's parameter boundaries and double
+quantization statistics before tensor-parallel slicing. GLM MLA projections use
+the dequantized NF4 values in BF16 for fusion and LoRA; MoE weights stay packed
+NF4, and source modules excluded from conversion stay BF16. The NF4 base is
+reconstructed at startup and is not bundled with the adapter. The temporary
+Unsloth reference uses 2×H200 with the same RAM and disk. Jobs run sequentially.
 Both inference Jobs use the same fixed empty-thinking GLM template, temperature
 0 and a 64-token answer limit. Images use the training Recipe's RGB conversion
 and 262144-pixel LANCZOS bound, then lossless PNG data URLs; paired answers record

@@ -210,9 +210,10 @@ class Workflow:
         if runner['status'] != 'ready' or runner.get('native_ready') is not True:
             raise RuntimeError('The pinned Bash Runner is not ready')
         self.report['assets']['runner'] = refs['runner']
-        for role in ('train', 'inference'):
+        roles = ('train', 'inference', 'baseline') if self.args.compare_baseline else ('train', 'inference')
+        for role in roles:
             if not re.fullmatch(r'envloop://recipes/[^@\s]+@[0-9a-f]{64}', refs[role]):
-                raise ValueError('Pin both published Recipe digests in assets.toml')
+                raise ValueError('Pin the selected published Recipe digests in assets.toml')
             self.report['assets'][role] = self.asset('recipe', refs[role])
         if self.args.checkpoint:
             self.report['assets']['checkpoint'] = self.verify_checkpoint(self.args.checkpoint)
@@ -239,14 +240,14 @@ class Workflow:
         if sum(costs.values()) >= self.args.max_cost_usd * 0.9:
             raise RuntimeError('Observed platform spend reached the stop threshold')
 
-    def submit(self, role: str, kind: str, **fields: Any) -> str:
+    def submit(self, role: str, kind: str, *, reference: bool = False, **fields: Any) -> str:
         self.guard()
         assets = self.report['assets']
         request_id = f'glm53-vqarad-{role}-{self.run_id}'
-        resources = TRAIN_RESOURCES if kind == 'train' else INFERENCE_RESOURCES
+        resources = TRAIN_RESOURCES if kind == 'train' or reference else INFERENCE_RESOURCES
         spec = {'schema': 'envloop.job/v2', 'type': kind, 'name': f'glm53-vqarad-{role}-{self.run_id[:8]}',
             'runner': assets['runner'].removeprefix('envloop://runners/'),
-            'recipe': assets[kind]['uri'].removeprefix('envloop://recipes/'),
+            'recipe': assets['baseline' if reference else kind]['uri'].removeprefix('envloop://recipes/'),
             'resources': resources, **fields}
         path = self.output / f'{role}-request.json'
         write_json(path, {'request_id': request_id, 'spec': spec})
@@ -259,11 +260,17 @@ class Workflow:
             raise RuntimeError('Expected the pinned image and requested GPU/disk resources')
         if kind == 'inference':
             params = frozen['params']
-            if (params['model'] != MODEL or params['revision'] != REVISION
-                    or params['tensor_parallel_size'] != 4 or params['extensions'] != ['glm_lora']):
+            if params['model'] != MODEL or params['revision'] != REVISION:
                 raise RuntimeError('Unexpected frozen inference configuration')
+            if reference:
+                if params['max_model_len'] != 4096 or params['seed'] != 42:
+                    raise RuntimeError('Unexpected frozen training-runtime reference configuration')
+            elif (params['tensor_parallel_size'] != 4 or params['extensions'] != ['glm_lora', 'nf4']
+                    or params['engine_args']['quantization'] != 'envloop_nf4'):
+                raise RuntimeError('Expected the vLLM NF4 inference configuration')
             signature = {key: params[key] for key in params if key != 'timeout_seconds'}
-            if self.report.setdefault('inference_config', signature) != signature:
+            key = 'baseline_config' if reference else 'inference_config'
+            if self.report.setdefault(key, signature) != signature:
                 raise RuntimeError('Base and LoRA inference settings differ')
         self.jobs[role] = {'type': kind, 'request_id': request_id, 'deadline_unix': time.time() + 5400}
         self.save()
@@ -403,9 +410,11 @@ class Workflow:
         self.save()
         return checkpoint
 
-    def evaluate(self, role: str, rows: list[dict[str, Any]], checkpoint: dict[str, Any] | None = None) -> list[dict[str, Any]]:
-        job_id = self.submit(role, 'inference', inputs={'checkpoint': checkpoint} if checkpoint else {},
-            params={'tensor_parallel_size': 4, 'max_retries': 0},
+    def evaluate(self, role: str, rows: list[dict[str, Any]], checkpoint: dict[str, Any] | None = None,
+                 *, reference: bool = False) -> list[dict[str, Any]]:
+        params = {'max_retries': 0} if reference else {'tensor_parallel_size': 4, 'max_retries': 0}
+        job_id = self.submit(role, 'inference', reference=reference,
+            inputs={'checkpoint': checkpoint} if checkpoint else {}, params=params,
             scaling={'min_replicas': 1, 'max_replicas': 1})
         predictions = []
         try:
@@ -468,6 +477,30 @@ class Workflow:
              'token_f1_delta': new['token_f1'] - old['token_f1']}
             for old, new in zip(base, lora, strict=True)])
         self.save()
+        if self.args.compare_baseline:
+            reference_base = self.evaluate('reference-base', rows, reference=True)
+            reference_lora = self.evaluate('reference-lora', rows, checkpoint, reference=True)
+            alignment: dict[str, Any] = {'scope': 'Normalized greedy answers on the fixed holdout; not logit equivalence'}
+            paired = []
+            for name, served, expected in [('base', base, reference_base), ('lora', lora, reference_lora)]:
+                matches = 0
+                for actual, reference_row in zip(served, expected, strict=True):
+                    if any(actual[key] != reference_row[key]
+                           for key in ('index', 'source_index', 'reference', 'request_image_sha256')):
+                        raise RuntimeError('Unpaired NF4 reference answers')
+                    agreed = ' '.join(actual['prediction'].casefold().split()) == ' '.join(reference_row['prediction'].casefold().split())
+                    matches += int(agreed)
+                    paired.append({'role': name, 'index': actual['index'], 'source_index': actual['source_index'],
+                        'request_image_sha256': actual['request_image_sha256'], 'reference': actual['reference'],
+                        'vllm_prediction': actual['prediction'], 'baseline_prediction': reference_row['prediction'],
+                        'agreed': agreed})
+                alignment[name] = {'agreed': matches, 'total': len(expected), 'baseline_scores': summary(expected)}
+            alignment['passed'] = all(row['agreed'] for row in paired)
+            self.report['nf4_reference'] = alignment
+            write_json(self.output / 'nf4-reference-pairs.json', paired)
+            self.save()
+            if not alignment['passed']:
+                raise RuntimeError('vLLM NF4 answers differ from the training-runtime reference')
         if gain <= 0:
             raise RuntimeError(f'Independent exact-match gain did not improve: {gain:+.4f}')
 
@@ -479,6 +512,8 @@ def main() -> int:
     parser.add_argument('--data-dir', type=Path)
     parser.add_argument('--dataset')
     parser.add_argument('--checkpoint', help='Reuse a published GLM adapter instead of training again')
+    parser.add_argument('--compare-baseline', action='store_true',
+                        help='Also compare both vLLM Jobs with the temporary Unsloth NF4 reference Recipe')
     parser.add_argument('--cli', default=os.environ.get('EL', 'el'))
     parser.add_argument('--output', type=Path, default=ROOT / 'outputs/glm53-vqa-rad')
     parser.add_argument('--max-cost-usd', type=float, default=80, help='Observed platform billing threshold; not Provider invoice spend')
@@ -501,6 +536,7 @@ def main() -> int:
     if args.plan:
         print(json.dumps({'preparation': preparation, 'files_sha256': {name: digest(raw) for name, raw in files.items()},
             'train_resources': TRAIN_RESOURCES, 'inference_resources': INFERENCE_RESOURCES,
+            'baseline_resources': TRAIN_RESOURCES if args.compare_baseline else None,
             'training_reused': bool(args.checkpoint)}, indent=2))
         return 0
     os.umask(0o077)
