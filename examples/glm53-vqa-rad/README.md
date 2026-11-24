@@ -92,6 +92,12 @@ python examples/glm53-vqa-rad/run.py --env local --config glm53-assets.toml \
 ```
 
 For staging, change `--env` and set the four `ENVLOOP_STAGING_*` values. This
+example defaults to four H200 GPUs for vLLM, two for training and the reference,
+512 GiB host RAM and 32 GiB shared memory. Set `--inference-gpus`, `--memory-gib`
+and `--shm-gib` to change the actual JobSpecs; vLLM tensor parallelism follows
+the requested GPU count. Use `--plan` to inspect these requests before execution.
+Host RAM is separate from GPU memory. Check loading peaks when reducing either.
+This
 example does not operate production. Supply `--dataset IMMUTABLE_URI` to reuse a
 published Dataset; both downloaded splits must match the local prepared bytes.
 To complete independent evaluation of an existing training run without paying to

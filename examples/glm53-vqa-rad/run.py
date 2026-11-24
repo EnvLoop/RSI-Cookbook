@@ -31,6 +31,12 @@ TRAIN_RESOURCES = {'gpu_type': 'H200', 'gpus': 2, 'cpus': 32, 'memory_mb': 52428
 INFERENCE_RESOURCES = TRAIN_RESOURCES | {'gpus': 4}
 
 
+def job_resources(args: argparse.Namespace, *, inference: bool = False) -> dict[str, Any]:
+    return (INFERENCE_RESOURCES if inference else TRAIN_RESOURCES) | {
+        'gpus': args.inference_gpus if inference else 2,
+        'memory_mb': args.memory_gib * 1024, 'shm_mb': args.shm_gib * 1024}
+
+
 def write_json(path: Path, value: Any) -> None:
     temporary = path.with_suffix('.partial')
     temporary.write_text(json.dumps(value, indent=2, ensure_ascii=False, allow_nan=False) + '\n')
@@ -244,7 +250,7 @@ class Workflow:
         self.guard()
         assets = self.report['assets']
         request_id = f'glm53-vqarad-{role}-{self.run_id}'
-        resources = TRAIN_RESOURCES if kind == 'train' or reference else INFERENCE_RESOURCES
+        resources = job_resources(self.args, inference=kind == 'inference' and not reference)
         spec = {'schema': 'envloop.job/v2', 'type': kind, 'name': f'glm53-vqarad-{role}-{self.run_id[:8]}',
             'runner': assets['runner'].removeprefix('envloop://runners/'),
             'recipe': assets['baseline' if reference else kind]['uri'].removeprefix('envloop://recipes/'),
@@ -265,7 +271,7 @@ class Workflow:
             if reference:
                 if params['max_model_len'] != 4096 or params['seed'] != 42:
                     raise RuntimeError('Unexpected frozen training-runtime reference configuration')
-            elif (params['tensor_parallel_size'] != 4 or params['extensions'] != ['glm_lora', 'nf4']
+            elif (params['tensor_parallel_size'] != resources['gpus'] or params['extensions'] != ['glm_lora', 'nf4']
                     or params['engine_args']['quantization'] != 'envloop_nf4'):
                 raise RuntimeError('Expected the vLLM NF4 inference configuration')
             signature = {key: params[key] for key in params if key != 'timeout_seconds'}
@@ -412,7 +418,7 @@ class Workflow:
 
     def evaluate(self, role: str, rows: list[dict[str, Any]], checkpoint: dict[str, Any] | None = None,
                  *, reference: bool = False) -> list[dict[str, Any]]:
-        params = {'max_retries': 0} if reference else {'tensor_parallel_size': 4, 'max_retries': 0}
+        params = {'max_retries': 0} if reference else {'tensor_parallel_size': self.args.inference_gpus, 'max_retries': 0}
         job_id = self.submit(role, 'inference', reference=reference,
             inputs={'checkpoint': checkpoint} if checkpoint else {}, params=params,
             scaling={'min_replicas': 1, 'max_replicas': 1})
@@ -517,6 +523,9 @@ def main() -> int:
     parser.add_argument('--checkpoint', help='Reuse a published GLM adapter instead of training again')
     parser.add_argument('--compare-baseline', action='store_true',
                         help='Also compare both vLLM Jobs with the temporary Unsloth NF4 reference Recipe')
+    parser.add_argument('--inference-gpus', type=int, choices=(2, 4, 8), default=4)
+    parser.add_argument('--memory-gib', type=int, default=512, help='Host RAM requested by every JobSpec')
+    parser.add_argument('--shm-gib', type=int, default=32, help='Shared memory requested by every JobSpec')
     parser.add_argument('--cli', default=os.environ.get('EL', 'el'))
     parser.add_argument('--output', type=Path, default=ROOT / 'outputs/glm53-vqa-rad')
     parser.add_argument('--max-cost-usd', type=float, default=80, help='Observed platform billing threshold; not Provider invoice spend')
@@ -527,6 +536,8 @@ def main() -> int:
     args = parser.parse_args()
     if not math.isfinite(args.max_cost_usd) or args.max_cost_usd <= 0 or args.timeout_seconds < 60:
         parser.error('Use positive cost and a timeout of at least 60 seconds')
+    if args.memory_gib < 64 or not 1 <= args.shm_gib <= args.memory_gib:
+        parser.error('Use at least 64 GiB host RAM and shared memory within the host RAM request')
     if not (args.plan or args.check or args.confirm_paid):
         parser.error('GPU execution requires --confirm-paid')
     if not args.check and args.data_dir is None:
@@ -538,8 +549,8 @@ def main() -> int:
         files, rows, preparation = load_data(args.data_dir)
     if args.plan:
         print(json.dumps({'preparation': preparation, 'files_sha256': {name: digest(raw) for name, raw in files.items()},
-            'train_resources': TRAIN_RESOURCES, 'inference_resources': INFERENCE_RESOURCES,
-            'baseline_resources': TRAIN_RESOURCES if args.compare_baseline else None,
+            'train_resources': job_resources(args), 'inference_resources': job_resources(args, inference=True),
+            'baseline_resources': job_resources(args) if args.compare_baseline else None,
             'training_reused': bool(args.checkpoint)}, indent=2))
         return 0
     os.umask(0o077)
