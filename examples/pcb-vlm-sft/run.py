@@ -205,6 +205,13 @@ class Smoke:
                                     capture_output=True, text=True, timeout=timeout)
             entry['returncode'] = result.returncode
             if result.returncode:
+                if args[:2] == ('job', 'get') and result.stdout.strip():
+                    try:
+                        job = json.loads(result.stdout)
+                    except json.JSONDecodeError:
+                        job = None
+                    if isinstance(job, dict) and job.get('job_id') == args[2] and job.get('status') in TERMINAL:
+                        return job
                 raise CliError(args, result.stderr)
             return json.loads(result.stdout)
         finally:
