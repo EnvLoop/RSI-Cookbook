@@ -141,9 +141,14 @@ class Cookbook:
         resolve_path = write_json(self.out / f'{role}-resolve-request.json', {'spec': spec})
         resolved = self.cli('job', 'resolve', '--spec', str(resolve_path), read=True)
         params = resolved['spec']['params']
+        if (resolved['runner']['uri'] != 'envloop://runners/' + self.refs['runner']
+                or resolved['recipe']['uri'] != 'envloop://recipes/' + self.refs[kind]):
+            raise RuntimeError('Resolved Runner or Recipe differs from the cookbook pin')
         revision = params['revision' if kind == 'inference' else 'model_revision']
         if (params['model'], revision) != (MODEL, MODEL_REVISION):
             raise RuntimeError('Resolved model identity differs from the cookbook pin')
+        if kind == 'train' and params.get('trainer') != 'trl':
+            raise RuntimeError('Expected the TRL trainer for ordered image-text SFT')
         if kind == 'inference' and params['engine_args'].get('image_per_prompt', 0) < 9:
             raise RuntimeError('Inference Recipe must accept at least nine images for this evaluation')
         write_json(self.out / f'{role}-resolved.json', resolved)
@@ -269,8 +274,9 @@ class Cookbook:
     def train(self, dataset):
         job_id = self.submit(
             'train', 'train', self.args.train_gpu, inputs={'train_dataset': dataset},
-            params={'model': MODEL, 'model_revision': MODEL_REVISION, 'max_steps': self.args.steps,
+            params={'trainer': 'trl', 'model': MODEL, 'model_revision': MODEL_REVISION, 'max_steps': self.args.steps,
                     'max_length': 10240, 'target_modules': ['q_proj', 'v_proj'], 'lora_rank': 16,
+                    'lora_alpha': 16, 'gradient_checkpointing': True, 'lr_scheduler': 'constant',
                     'learning_rate': 0.0002, 'timeout_seconds': 2700, 'max_retries': 0},
             outputs={'model': 'cookbook/mmdu45k-qwen38-27b', 'revision': self.report['run_id']},
             repeat=1, budget={'max_cost_usd': self.args.max_cost_usd / 2},
@@ -293,15 +299,25 @@ class Cookbook:
         self.cli('trial', 'artifact', 'download', trial['trial_id'], '--output', str(self.out / 'train-artifacts'),
                  timeout=420)
         artifacts = self.out / 'train-artifacts'
-        losses = [json.loads(line) for line in (artifacts / 'loss.jsonl').read_text().splitlines()]
-        if [row['step'] for row in losses] != list(range(1, self.args.steps + 1)) or not all(
-            math.isfinite(row['loss']) for row in losses
-        ):
-            raise RuntimeError('Expected a finite loss for every configured training step')
+        loss_path, = artifacts.rglob('native-metrics.jsonl')
+        completion_path, = artifacts.rglob('completion.json')
+        completion = json.loads(completion_path.read_text())
+        if (not completion.get('trl_version') or completion['step'] != self.args.steps
+                or (completion['model'], completion['model_revision']) != (MODEL, MODEL_REVISION)):
+            raise RuntimeError('Training completion does not match the requested engine, model, and steps')
+        native = [json.loads(line) for line in loss_path.read_text().splitlines()]
+        expected_steps = list(range(1, self.args.steps + 1))
+        losses = [row['data']['loss'] for row in native]
+        if [row['step'] for row in native] != expected_steps or not all(map(math.isfinite, losses)):
+            raise RuntimeError('Expected a finite native loss for every configured training step')
         trackio = self.cli('job', 'metrics', job_id, read=True)['loss']['per_step']
+        published = {row['step']: row['loss'] for row in trackio if row.get('trial_id') == trial['trial_id']}
+        if sorted(published) != expected_steps or not all(map(math.isfinite, published.values())):
+            raise RuntimeError('Expected a public loss for every step of the checkpoint-producing Trial')
         write_json(self.out / 'train-metrics.json', trackio)
-        self.report['training'] = json.loads((artifacts / 'result.json').read_text())['metrics'] | {
-            'public_loss_count': len(trackio),
+        self.report['training'] = {
+            'trainer': 'trl', 'trl_version': completion['trl_version'], 'steps': len(losses),
+            'first_loss': losses[0], 'final_loss': losses[-1], 'public_loss_count': len(published),
         }
         self.report['checkpoint'] = {key: asset[key] for key in ('uri', 'manifest_sha256')}
         self.save()

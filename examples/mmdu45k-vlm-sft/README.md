@@ -68,9 +68,11 @@ Use `--infer-gpu H200` to run inference on H200 when you need that GPU shape.
    Earlier turns use the reference history. Prompts carry between three and
    nine images. The context limit is 16,384 tokens. Requests near the 1 MiB
    body limit use resized images without changing their order or count.
-3. Train 120 SFT steps at a learning rate of `0.0002`, LoRA rank 16 on `q_proj`
-   and `v_proj`, and a training context limit of 10,240 tokens. Verify finite
-   step losses and that the private Checkpoint was published by that Trial.
+3. Run the unified `envloop/train-sft` Recipe on `envloop/bash` with `trainer=trl`.
+   Train 120 SFT steps at a constant learning rate of `0.0002`, LoRA rank 16 on
+   `q_proj` and `v_proj`, and a training context limit of 10,240 tokens. Check
+   the TRL completion receipt, native and public step losses, and the private
+   Checkpoint published by the Trial.
 4. Evaluate LoRA with the same requests, temperature zero, thinking disabled,
    and a maximum of 768 generated tokens. `paired-scores.json` records each
    question's Base score, LoRA score, and difference. Each question has equal
