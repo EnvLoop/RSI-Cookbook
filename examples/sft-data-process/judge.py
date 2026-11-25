@@ -1,5 +1,7 @@
 """Run the Judge cookbook with one temporary Qwen3.8-27B Inference Job."""
 
+from __future__ import annotations
+
 import argparse
 import json
 import os
@@ -36,6 +38,8 @@ class Run:
                 return data
         if result.returncode:
             code = next((line for line in result.stderr.splitlines() if line.startswith("Error: ")), "")
+            if command[:2] == ("job", "resolve") and code:
+                code = " ".join(result.stderr.splitlines()[:2]).strip()
             raise CommandError(f"el {' '.join(command[:2])} exited {result.returncode} {code}")
         return json.loads(result.stdout)
 
@@ -131,7 +135,6 @@ class Run:
                 "inputs": {}, "scaling": {"min_replicas": 1, "max_replicas": 1},
                 "resources": {"gpu_type": "H100", "gpus": 1, "cpus": 8, "memory_mb": 65536,
                               "storage_mb": 153600, "shm_mb": 16384},
-                "budget": {"max_cost_usd": args.inference_budget_usd},
             },
         }
         resolution_path = self.output / "inference-resolve.json"
@@ -142,7 +145,7 @@ class Run:
         data_request = json.loads((self.output / "request.json").read_text())
         try:
             self.submit("inference", serving)
-            service = self.wait("inference", 1800)
+            service = self.wait("inference", args.startup_timeout_seconds)
             data_request["spec"]["params"].update(model=service["model"], model_base_url=service["base_url"])
             self.submit("sandbox", data_request)
             self.wait("sandbox", 600)
@@ -165,11 +168,11 @@ def main() -> None:
     parser.add_argument("--recipe", required=True)
     parser.add_argument("--recipe-commit", required=True)
     parser.add_argument("--inference-recipe", required=True)
-    parser.add_argument("--inference-budget-usd", type=int, default=5)
+    parser.add_argument("--startup-timeout-seconds", type=int, default=900)
     args = parser.parse_args()
     if (not PIN.fullmatch(args.inference_recipe) or len(args.inference_recipe.rsplit("@", 1)[1]) != 64
-            or args.inference_budget_usd < 1):
-        parser.error("Supply a pinned inference Recipe digest and a positive budget")
+            or args.startup_timeout_seconds < 1):
+        parser.error("Supply a pinned inference Recipe digest and a positive startup timeout")
     if not os.environ.get("ENVLOOP_BASE_URL") or not os.environ.get("ENVLOOP_API_KEY"):
         parser.error("Supply the target API URL and API key in the environment")
     args.output = args.output.resolve()

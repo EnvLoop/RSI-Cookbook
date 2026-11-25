@@ -92,6 +92,24 @@ def verify(summary_path: Path, records_path: Path) -> None:
     print("Verified 6 input records, 3 accepted, 3 rejected, and 0 errors.")
 
 
+def verify_judge(summary_path: Path, records_path: Path, audit_path: Path) -> None:
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    if (summary.get("status") != "succeeded"
+            or [summary.get(key) for key in ("read", "accepted", "rejected", "errors")] != [3, 2, 1, 0]
+            or summary.get("reject_reasons") != {"envloop/llm-judge:irrelevant_thinking": 1}):
+        raise ValueError("Unexpected Judge summary")
+    records = [json.loads(line) for line in records_path.read_text(encoding="utf-8").splitlines()]
+    if [record["id"] for record in records] != ["relevant", "no-thinking"]:
+        raise ValueError("Unexpected Judge output records")
+    audit = [json.loads(line) for line in audit_path.read_text(encoding="utf-8").splitlines()]
+    expected_offset = len((EXAMPLE / "judge-records.jsonl").read_bytes().splitlines(keepends=True)[0])
+    if ([(row["offset"], row["turn"], row["relevant"], row["score"]) for row in audit]
+            != [(0, 1, True, 1), (0, 2, True, 1), (expected_offset, 1, False, 0)]
+            or any(row["plugin"] != "envloop/llm-judge" or not row["reason"].strip() for row in audit)):
+        raise ValueError("Unexpected per-turn judgments")
+    print("Verified 3 input records, 2 accepted, 1 rejected, 0 errors, and 3 per-turn judgments.")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -105,9 +123,12 @@ def main() -> None:
     check = commands.add_parser("verify")
     check.add_argument("--summary", type=Path, required=True)
     check.add_argument("--records", type=Path, required=True)
+    check.add_argument("--judgments", type=Path)
     args = parser.parse_args()
     if args.command == "prepare":
         prepare(args.output, args.namespace, args.version, args.runner, args.recipe, args.recipe_commit)
+    elif args.judgments:
+        verify_judge(args.summary, args.records, args.judgments)
     else:
         verify(args.summary, args.records)
 

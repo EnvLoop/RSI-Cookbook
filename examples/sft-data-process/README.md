@@ -93,3 +93,44 @@ reports zero errors. The rejection reasons are `invalid_role`,
 records preserve their source order, including the matched tool response and
 the answer that already had thinking. This is a data preparation example.
 Tool-bearing records require a downstream consumer that supports tool messages.
+
+## Judge assistant thinking with Qwen3.8-27B
+
+Use a published revision that contains `envloop/llm-judge`. Set
+`INFERENCE_RECIPE` to the ready `envloop/qwen38-27b-vlm@MANIFEST_SHA256` in
+your target environment. Use a fresh `VERSION`. The Bash Runner revision must
+grant Trial `data = "write"` and `inference = "invoke"` permissions. The Judge
+uses that Trial credential and the Inference Job's relative API address.
+
+```bash
+out="outputs/sft-judge-$VERSION"
+python3 examples/sft-data-process/judge.py --output "$out" \
+  --namespace "$NAMESPACE" --version "$VERSION" --runner "$RUNNER" \
+  --recipe "$RECIPE" --recipe-commit "$RECIPE_COMMIT" \
+  --inference-recipe "$INFERENCE_RECIPE"
+```
+
+The script starts one billable H100 Inference Job, waits up to 900 seconds for
+the service to become ready, and submits the CPU Sandbox. On exit it stops any
+active jobs it created and polls for confirmed GPU release. `jobs.json` records
+both Job IDs. `inference-release.json` records `service_status=DELETED`,
+`cleanup_confirmed=true`, and zero active and ready replicas on success. If the
+driver is forcibly killed, use the recorded IDs to stop and verify the jobs.
+
+The three synthetic records cover related thinking across two assistant turns,
+unrelated thinking paired with a correct final answer, and an answer without
+thinking. The Judge uses each turn's preceding conversation, including any tool
+results. A score of `0` in any evaluated turn rejects the record. Turns with
+empty or absent thinking pass through without a model call. A malformed model
+reply fails the processing job.
+
+Download the cleaned Dataset and Sandbox Trial Artifact using the commands
+above. `judgments.jsonl` contains the original byte offset, assistant turn
+number, `relevant`, binary `score`, and model explanation for every judged
+turn in the completed scan. Verify that the data, summary, and audit agree.
+
+```bash
+python3 examples/sft-data-process/example.py verify \
+  --summary "$out/artifacts/summary.json" --records "$out/clean/train/records.jsonl" \
+  --judgments "$out/artifacts/judgments.jsonl"
+```
