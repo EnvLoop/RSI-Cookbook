@@ -230,19 +230,20 @@ class Cookbook:
             time.sleep(12)
         raise TimeoutError(f'{role} release or cost remains unconfirmed')
 
-    def evaluate(self, role, cases, checkpoint=None):
+    def evaluate(self, role, cases, checkpoint=None, answers=()):
         job_id = self.submit(
             role, 'inference', self.args.infer_gpu, inputs={'checkpoint': checkpoint} if checkpoint else {},
             params={'max_model_len': 16384},
             scaling={'min_replicas': 1, 'max_replicas': 1},
         )
-        return self.collect_answers(role, cases, job_id)
+        return self.collect_answers(role, cases, job_id, answers)
 
     def collect_answers(self, role, cases, job_id, answers=()):
         inference = self.wait(role, job_id, 1800)['inference']
         alias = inference['model']
         answers = list(answers)
-        deadline = time.monotonic() + 1200
+        deadline = time.monotonic() + 2400
+        write_json(self.out / f'{role}-answers.json', answers)
         for case in cases[len(answers):]:
             if time.monotonic() >= deadline:
                 raise TimeoutError(f'{role} evaluation exceeded its deadline')
@@ -250,8 +251,8 @@ class Cookbook:
             path = write_request(self.out / f'{role}-chat.json', {
                 'model': alias, 'messages': case['messages'], **DECODING,
             })
-            response = self.cli('job', 'chat', job_id, '--spec', str(path), '--timeout-seconds', '120',
-                                read=True, timeout=135)
+            response = self.cli('job', 'chat', job_id, '--spec', str(path), '--timeout-seconds', '300',
+                                read=True, timeout=315)
             choice = response['choices'][0]
             answer = choice['message']['content']
             if not isinstance(answer, str) or not answer.strip() or response['usage']['prompt_tokens'] <= 0:
@@ -343,6 +344,33 @@ class Cookbook:
             raise ValueError('Previous Checkpoint differs from the published Train result')
         return base, checkpoint
 
+    def reuse_lora_answers(self, path, cases, checkpoint):
+        previous = json.loads((path / 'report.json').read_text())
+        for field in ('environment', 'assets', 'model', 'model_revision', 'dataset_revision', 'decoding'):
+            if previous[field] != self.report[field]:
+                raise ValueError(f'Previous LoRA run differs in {field}')
+        entry = previous['jobs']['lora']
+        job = self.get_job(entry['job_id'])
+        inference = job['inference']
+        if (job['type'] != 'inference' or job['request_id'] != entry['request_id']
+                or any(job.get(key) != value for key, value in self.owner.items())
+                or inference['inputs']['checkpoint'] != checkpoint
+                or inference['model_identity'] != {'model': MODEL, 'revision': MODEL_REVISION}
+                or inference['recipe']['uri'] != 'envloop://recipes/' + self.refs['inference']
+                or inference['service_status'] != 'DELETED' or not inference['cleanup_confirmed']):
+            raise ValueError('Previous LoRA Job does not match the Checkpoint or is still active')
+        answers = json.loads((path / 'lora-answers.json').read_text())
+        if not 0 < len(answers) < len(cases):
+            raise ValueError('Expected a partial set of previous LoRA answers')
+        for case, answer in zip(cases[:len(answers)], answers, strict=True):
+            if (case['id'] != answer['id'] or case['images'] != answer['images']
+                    or not math.isclose(word_f1(answer['answer'], case['reference']), answer['f1'])):
+                raise ValueError('Previous LoRA answers differ from this evaluation')
+        self.report['prior_lora'] = {'job_id': job['job_id'], 'answer_count': len(answers),
+                                     'cost_usd': float(inference['estimated_cost']['total_usd'])}
+        self.save()
+        return answers
+
 
 def main():
     parser = argparse.ArgumentParser(description='Train and evaluate the Qwen3.8-27B MMDU cookbook')
@@ -350,6 +378,7 @@ def main():
     parser.add_argument('--source', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--reuse-training-run', type=Path, help='Reuse a completed Base and Train run for LoRA evaluation')
+    parser.add_argument('--reuse-lora-answers', type=Path, help='Resume from partial LoRA answers from a released Job')
     parser.add_argument('--config', type=Path, default=HERE / 'assets.toml')
     parser.add_argument('--cli', default=os.environ.get('EL', 'el'))
     parser.add_argument('--confirm-paid', action='store_true')
@@ -360,6 +389,8 @@ def main():
     parser.add_argument('--max-cost-usd', type=float, default=20)
     parser.add_argument('--min-gain', type=float, default=0.01)
     args = parser.parse_args()
+    if args.reuse_lora_answers and not args.reuse_training_run:
+        parser.error('--reuse-lora-answers requires --reuse-training-run')
     if not args.confirm_paid or not 2 <= args.train_rows <= 512 or not 2 <= args.steps <= 1000:
         parser.error('Confirm the paid run and choose 2–512 train rows and 2–1000 steps')
     if not 1 <= args.max_cost_usd <= 50 or not 0 < args.min_gain <= 1:
@@ -380,7 +411,9 @@ def main():
                 dataset = cookbook.dataset(excluded)
                 base = cookbook.evaluate('base', cases)
                 checkpoint = cookbook.train(dataset)
-            lora = cookbook.evaluate('lora', cases, checkpoint)
+            previous_answers = (cookbook.reuse_lora_answers(args.reuse_lora_answers, cases, checkpoint)
+                                if args.reuse_lora_answers else [])
+            lora = cookbook.evaluate('lora', cases, checkpoint, previous_answers)
             scores = paired_scores(base, lora)
             scores['passed'] = scores['delta'] >= args.min_gain
             write_json(args.output / 'paired-scores.json', scores)

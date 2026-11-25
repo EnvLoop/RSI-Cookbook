@@ -11,7 +11,7 @@ Dataset, Checkpoint, and Job access in the selected project. The source data is
 licensed under CC BY-NC 4.0. [MMDU dataset](https://huggingface.co/datasets/laolao77/MMDU)
 
 ```bash
-python -m pip install 'envloop-cli==2.4.2' 'Pillow==13.0.0'
+python -m pip install 'envloop-cli[asset,chat]==2.4.2' 'Pillow==13.0.0'
 ```
 
 Download the four files from the pinned MMDU revision. The runner checks the
@@ -52,6 +52,10 @@ If LoRA evaluation needs a retry after Base and Train have completed, use the
 same inputs, add `--reuse-training-run outputs/mmdu-27b-prod`, and select a new
 `--output` directory. The script verifies the previous Jobs and Checkpoint in
 the selected project before submitting a new LoRA inference Job.
+If the failed LoRA run has partial answers and its resources have been released,
+add `--reuse-lora-answers` with that run's output directory. The script validates
+the Checkpoint and fixed question order before continuing with the next question.
+Use `--infer-gpu H200` to run inference on H200 when you need that GPU shape.
 
 ## What the workflow measures
 
