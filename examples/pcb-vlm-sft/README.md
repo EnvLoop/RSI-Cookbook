@@ -5,7 +5,7 @@ Run PCB-Bench Task 2 with `el` and a project-scoped EnvLoop API key.
 1. Read the fixed PCB-Bench questions and board images.
 2. Evaluate Qwen3.8-27B on 20 dev and 20 held-out questions using `el job chat`.
 3. Verify a pinned public 60-row training Dataset or prepare a private copy for local or staging use.
-4. Submit 120 LoRA SFT steps using the platform's `envloop/train-vlm-sft` Recipe.
+4. Submit 120 LoRA SFT steps using the pinned training Recipe.
 5. Verify the worker-published Checkpoint.
 6. Serve the adapter using `envloop/qwen38-27b-vlm` and score the same 40 questions.
 7. Release every GPU Job and write JSON receipts under `outputs/pcb-vlm-sft/`.
@@ -95,9 +95,28 @@ python examples/pcb-vlm-sft/run.py --env prod --config pcb-prod.toml \
   --output outputs/pcb-prod
 ```
 
-Production preflight requires public Runner, Recipe, and training Dataset
-versions and verifies the Dataset download. Public assets are readable from
-your own EnvLoop project. Jobs use that project's API key and budget.
+Production preflight requires a public Runner and training Dataset, and verifies
+the Dataset download. Use public Recipe versions or versions owned by your
+project. Jobs use that project's API key and budget.
+
+### Compare the SFT trainers
+
+Set `assets.train` to a pinned `envloop/train-sft` version. Use the same PCB
+Dataset, Qwen3.5-4B revision, and digest-pinned unified image for both runs. The
+image must include Swift. Set `UNIFIED_IMAGE` to its full image reference.
+
+```bash
+for trainer in trl swift; do
+  python examples/pcb-vlm-sft/run.py --env prod --config pcb-prod.toml \
+    --pcb-source outputs/PCB-Bench --model qwen35-4b --trainer "$trainer" \
+    --image "$UNIFIED_IMAGE" --train-only --max-steps 4 --confirm-paid \
+    --max-cost-usd 10 --output "outputs/pcb-prod-$trainer" || exit
+done
+```
+
+`--train-only` checks the selected engine and its version, finite loss at every
+step, the published Checkpoint download, and GPU release. Omit it and use the
+default 120 steps for the full workflow with held-out F1 evaluation.
 
 ## Local validation
 
@@ -107,7 +126,7 @@ versions published in that project. Each run uses a temporary private CLI home.
 
 ### Qwen3.5-4B
 
-Set `assets.train` to your project's pinned `envloop/train-vlm-sft` Recipe and
+Set `assets.train` to your project's pinned `envloop/train-sft` Recipe and
 `assets.inference` to its pinned `envloop/qwen35-4b-vlm` Recipe. The cookbook
 supplies the selected model, its full revision, and LoRA targets to the shared
 training Recipe. The 4B run uses the same PCB-Bench board split, rank-16 LoRA,
