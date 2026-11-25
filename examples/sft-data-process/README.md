@@ -110,7 +110,7 @@ python3 examples/sft-data-process/judge.py --output "$out" \
   --inference-recipe "$INFERENCE_RECIPE"
 ```
 
-The script starts one billable H100 Inference Job, waits up to 900 seconds for
+The script starts one billable H100 Inference Job, waits up to 1500 seconds for
 the service to become ready, and submits the CPU Sandbox. On exit it stops any
 active jobs it created and polls for confirmed GPU release. `jobs.json` records
 both Job IDs. `inference-release.json` records `service_status=DELETED`,
@@ -131,6 +131,6 @@ turn in the completed scan. Verify that the data, summary, and audit agree.
 
 ```bash
 python3 examples/sft-data-process/example.py verify \
-  --summary "$out/artifacts/summary.json" --records "$out/clean/train/records.jsonl" \
+  --summary "$out/artifacts/summary.json" --records "$out/clean/records.jsonl" \
   --judgments "$out/artifacts/judgments.jsonl"
 ```

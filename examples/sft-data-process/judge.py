@@ -168,7 +168,7 @@ def main() -> None:
     parser.add_argument("--recipe", required=True)
     parser.add_argument("--recipe-commit", required=True)
     parser.add_argument("--inference-recipe", required=True)
-    parser.add_argument("--startup-timeout-seconds", type=int, default=900)
+    parser.add_argument("--startup-timeout-seconds", type=int, default=1500)
     args = parser.parse_args()
     if (not PIN.fullmatch(args.inference_recipe) or len(args.inference_recipe.rsplit("@", 1)[1]) != 64
             or args.startup_timeout_seconds < 1):
