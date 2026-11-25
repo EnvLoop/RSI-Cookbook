@@ -39,7 +39,7 @@ sampling training data, verifies the source Parquet hashes, and performs real
 GLM processor/collator checks on CPU.
 
 Clone `EnvLoop/envloop-recipe`, including the NF4 inference source commit
-`153cb969d34b9bb507dda1e5ba8b82a86cdf6fc4`. Keep its history available: data
+`ad7e87383c9fc5cc9531f1709c7ba4ed5f30615f`. Keep its history available: data
 preparation remains pinned to `91b704a15a2738773c4b96f26a51d1cb54a2d3a4`.
 The preparation helper reads its Git
 objects into a temporary source closure, so uncommitted changes and the active
@@ -99,6 +99,8 @@ The example defaults to four H200 GPUs for vLLM, two for training and the refere
 and `--shm-gib` to change the actual JobSpecs; vLLM tensor parallelism follows
 the requested GPU count. Use `--plan` to inspect these requests before execution.
 Host RAM is separate from GPU memory. Check loading peaks when reducing either.
+Use `--inference-image REGISTRY/IMAGE@sha256:DIGEST` to select a tested vLLM
+image through the JobSpec. This override applies to the vLLM evaluations.
 Supply `--dataset IMMUTABLE_URI` to reuse a
 published Dataset; both downloaded splits must match the local prepared bytes.
 To complete independent evaluation of an existing training run without paying to
@@ -147,7 +149,8 @@ allow 120 seconds.
 The complete workflow has a four-hour wall-clock deadline and automatic retries
 are disabled. Training has a 90-minute JobSpec timeout. Inference endpoints do not
 accept `params.timeout_seconds`; the caller enforces a 90-minute deadline for
-each Job and stops it through the public API. Image pulling, model
+each Job and stops it through the public API. Set `--job-timeout-seconds 2400`
+to enforce a 40-minute deadline for every Job, including training. Image pulling, model
 downloading and model loading consume paid time. The `--max-cost-usd` guard reads
 platform-reported costs with a 10% stopping margin; this is not a hard real-time
 Provider invoice cap. Account charging, platform credit and actual cloud spend

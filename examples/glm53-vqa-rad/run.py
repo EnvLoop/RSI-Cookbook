@@ -251,6 +251,8 @@ class Workflow:
         assets = self.report['assets']
         request_id = f'glm53-vqarad-{role}-{self.run_id}'
         resources = job_resources(self.args, inference=kind == 'inference' and not reference)
+        if kind == 'inference' and not reference and self.args.inference_image:
+            fields.setdefault('params', {})['image'] = self.args.inference_image
         spec = {'schema': 'envloop.job/v2', 'type': kind, 'name': f'glm53-vqarad-{role}-{self.run_id[:8]}',
             'runner': assets['runner'].removeprefix('envloop://runners/'),
             'recipe': assets['baseline' if reference else kind]['uri'].removeprefix('envloop://recipes/'),
@@ -278,7 +280,8 @@ class Workflow:
             key = 'baseline_config' if reference else 'inference_config'
             if self.report.setdefault(key, signature) != signature:
                 raise RuntimeError('Base and LoRA inference settings differ')
-        self.jobs[role] = {'type': kind, 'request_id': request_id, 'deadline_unix': time.time() + 5400}
+        self.jobs[role] = {'type': kind, 'request_id': request_id,
+                           'deadline_unix': time.time() + self.args.job_timeout_seconds}
         self.save()
         receipt = self.cli('job', 'submit', '--type', kind, '--spec', str(path))
         self.jobs[role]['job_id'] = receipt['job_id']
@@ -394,7 +397,7 @@ class Workflow:
         job_id = self.submit('train', 'train', inputs={'train_dataset': dataset | {'config': 'default', 'split': 'train'}},
             params={'max_steps': 32, 'max_length': 4096, 'seed': 42, 'learning_rate': 0.0001,
                 'per_device_train_batch_size': 1, 'gradient_accumulation_steps': 4,
-                'timeout_seconds': 5400, 'max_retries': 0},
+                'timeout_seconds': self.args.job_timeout_seconds, 'max_retries': 0},
             repeat=1, budget={'max_cost_usd': 41},
             outputs={'model': 'example/glm53-vqa-rad', 'revision': self.run_id})
         self.wait('train')
@@ -524,12 +527,15 @@ def main() -> int:
     parser.add_argument('--compare-baseline', action='store_true',
                         help='Also compare both vLLM Jobs with the temporary Unsloth NF4 reference Recipe')
     parser.add_argument('--inference-gpus', type=int, choices=(2, 4, 8), default=4)
+    parser.add_argument('--inference-image', help='Override the vLLM image with an immutable @sha256 digest')
     parser.add_argument('--memory-gib', type=int, default=512, help='Host RAM requested by every JobSpec')
     parser.add_argument('--shm-gib', type=int, default=32, help='Shared memory requested by every JobSpec')
     parser.add_argument('--cli', default=os.environ.get('EL', 'el'))
     parser.add_argument('--output', type=Path, default=ROOT / 'outputs/glm53-vqa-rad')
     parser.add_argument('--max-cost-usd', type=float, default=80, help='Observed platform billing threshold; not Provider invoice spend')
     parser.add_argument('--timeout-seconds', type=int, default=14400)
+    parser.add_argument('--job-timeout-seconds', type=int, default=5400,
+                        help='Per-Job deadline including provisioning, downloads and inference')
     parser.add_argument('--confirm-paid', action='store_true')
     parser.add_argument('--plan', action='store_true')
     parser.add_argument('--check', action='store_true')
@@ -538,6 +544,10 @@ def main() -> int:
         parser.error('Use positive cost and a timeout of at least 60 seconds')
     if args.memory_gib < 64 or not 1 <= args.shm_gib <= args.memory_gib:
         parser.error('Use at least 64 GiB host RAM and shared memory within the host RAM request')
+    if args.job_timeout_seconds < 60:
+        parser.error('Use a per-Job timeout of at least 60 seconds')
+    if args.inference_image and not re.fullmatch(r'[^\s@]+@sha256:[0-9a-f]{64}', args.inference_image):
+        parser.error('--inference-image requires an immutable @sha256 digest')
     if not (args.plan or args.check or args.confirm_paid):
         parser.error('GPU execution requires --confirm-paid')
     if not args.check and args.data_dir is None:
@@ -551,6 +561,7 @@ def main() -> int:
         print(json.dumps({'preparation': preparation, 'files_sha256': {name: digest(raw) for name, raw in files.items()},
             'train_resources': job_resources(args), 'inference_resources': job_resources(args, inference=True),
             'baseline_resources': job_resources(args) if args.compare_baseline else None,
+            'inference_image': args.inference_image, 'job_timeout_seconds': args.job_timeout_seconds,
             'training_reused': bool(args.checkpoint)}, indent=2))
         return 0
     os.umask(0o077)
