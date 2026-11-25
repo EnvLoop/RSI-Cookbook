@@ -1,0 +1,6 @@
+{"id":"plain","prompt":"What is 2 + 3?","answer":"5","trace":"synthetic"}
+{"id":"already-thinking","messages":[{"role":"user","content":"Name a color.","score":3},{"role":"assistant","content":"<think>Choose a primary color.</think>\n\nBlue.","trace":"drop"}]}
+{"id":"valid-tool","messages":[{"role":"user","content":"Look up the demo temperature."},{"role":"assistant","content":null,"tool_calls":[{"id":"call_demo","type":"function","function":{"name":"lookup_demo","arguments":"{\"city\":\"Example\"}"}}]},{"role":"tool","tool_call_id":"call_demo","content":"20 C","trace":"drop"},{"role":"assistant","content":"The demo temperature is 20 C."}]}
+{"id":"bad-format","messages":[{"role":"human","content":"Hi"},{"role":"assistant","content":"Hi"}]}
+{"id":"bad-tool","messages":[{"role":"user","content":"Look up the demo temperature."},{"role":"assistant","content":null,"tool_calls":[{"id":"call_bad","type":"function","function":{"name":"lookup_demo","arguments":"[]"}}]},{"role":"tool","tool_call_id":"call_bad","content":"20 C"},{"role":"assistant","content":"20 C"}]}
+{"id":"incomplete","messages":[{"role":"user","content":"Hi"},{"role":"assistant","content":"<think>Draft only.</think>"}]}

@@ -1,0 +1,110 @@
+"""Prepare a pinned Sandbox request or check the downloaded data and summary."""
+
+import argparse
+import hashlib
+import json
+import re
+import subprocess
+from pathlib import Path
+
+EXAMPLE = Path(__file__).resolve().parent
+IDENTITY = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
+PIN = re.compile(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+@[0-9a-f]+")
+
+
+def write_json(path: Path, value: object) -> None:
+    path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
+
+
+def prepare(output: Path, namespace: str, version: str, runner: str, recipe: str, recipe_commit: str) -> None:
+    if any(not IDENTITY.fullmatch(value) or ".." in value for value in (namespace, version)):
+        raise ValueError("Use a valid Dataset namespace and version")
+    for selector, length in ((runner, 40), (recipe, 64)):
+        if not PIN.fullmatch(selector) or len(selector.rsplit("@", 1)[-1]) != length:
+            raise ValueError("Use the published Runner commit and the published Recipe digest")
+    if not re.fullmatch(r"[0-9a-f]{40}", recipe_commit):
+        raise ValueError("Use the published Recipe's full source commit")
+    commit = subprocess.check_output(["git", "-C", str(EXAMPLE), "rev-parse", "HEAD"], text=True).strip()
+    raw = subprocess.check_output(["git", "-C", str(EXAMPLE), "show", f"{commit}:./records.jsonl"])
+    output.mkdir(parents=True, mode=0o700)
+    path = "train/records.jsonl"
+    files = output / "input"
+    (files / path).parent.mkdir(parents=True)
+    (files / path).write_bytes(raw)
+    write_json(output / "dataset.json", {
+        "schema": "envloop.dataset-records/v3",
+        "dataset": {"namespace": namespace, "name": "sft-demo-raw", "version": version, "type": "record"},
+        "format": "jsonl", "config": "default", "splits": {"train": path},
+        "files": [{"path": path, "size": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}],
+        "source": {"repository": "https://github.com/EnvLoop/envloop-cookbook", "commit": commit},
+    })
+    write_json(output / "request.json", {
+        "request_id": f"sft-data-process-{version}",
+        "spec": {
+            "schema": "envloop.job/v2", "type": "sandbox", "runner": runner, "recipe": recipe,
+            "inputs": {"source_dataset": {
+                "uri": f"envloop://datasets/{namespace}/sft-demo-raw@{version}",
+                "config": "default", "split": "train",
+            }},
+            "params": {
+                "pipeline": json.loads((EXAMPLE / "pipeline.json").read_text(encoding="utf-8")),
+                "output_dataset": f"{namespace}/sft-demo-clean@{version}",
+                "recipe_source_commit": recipe_commit,
+                "workers": 2, "shard_bytes": 256, "timeout_seconds": 600,
+            },
+            "resources": {"cpus": 2, "memory_mb": 4096, "storage_mb": 20480, "gpus": 0},
+            "budget": {"max_cost_usd": 1},
+        },
+    })
+
+
+def verify(summary_path: Path, records_path: Path) -> None:
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    expected_reasons = {
+        "envloop/validate-format:invalid_role": 1,
+        "envloop/validate-tool-calls:invalid_tool_call": 1,
+        "envloop/validate-completeness:missing_final_answer": 1,
+    }
+    if (
+        summary.get("status") != "succeeded"
+        or [summary.get(key) for key in ("read", "accepted", "rejected", "errors")] != [6, 3, 3, 0]
+        or summary.get("reject_reasons") != expected_reasons
+    ):
+        raise ValueError("Unexpected pipeline counts or rejection reasons")
+    rows = [json.loads(line) for line in records_path.read_text(encoding="utf-8").splitlines()]
+    if [row["id"] for row in rows] != ["plain", "already-thinking", "valid-tool"]:
+        raise ValueError("Unexpected output records or order")
+    plain, existing, tools = (row["messages"] for row in rows)
+    if (
+        set(rows[0]) != {"id", "messages"}
+        or plain[-1]["content"] != "<think>\n\n</think>\n\n5"
+        or existing[-1]["content"] != "<think>Choose a primary color.</think>\n\nBlue."
+        or any("trace" in message or "score" in message for row in rows for message in row["messages"])
+        or tools[1]["tool_calls"][0]["id"] != tools[2]["tool_call_id"]
+    ):
+        raise ValueError("Unexpected tool, thinking, or allowlist output")
+    print("Verified 6 input records, 3 accepted, 3 rejected, and 0 errors.")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    request = commands.add_parser("prepare")
+    request.add_argument("--output", type=Path, required=True)
+    request.add_argument("--namespace", required=True)
+    request.add_argument("--version", required=True)
+    request.add_argument("--runner", required=True)
+    request.add_argument("--recipe", required=True)
+    request.add_argument("--recipe-commit", required=True)
+    check = commands.add_parser("verify")
+    check.add_argument("--summary", type=Path, required=True)
+    check.add_argument("--records", type=Path, required=True)
+    args = parser.parse_args()
+    if args.command == "prepare":
+        prepare(args.output, args.namespace, args.version, args.runner, args.recipe, args.recipe_commit)
+    else:
+        verify(args.summary, args.records)
+
+
+if __name__ == "__main__":
+    main()
