@@ -239,7 +239,7 @@ class Cookbook:
         return self.collect_answers(role, cases, job_id)
 
     def collect_answers(self, role, cases, job_id, answers=()):
-        inference = self.wait(role, job_id, 1200)['inference']
+        inference = self.wait(role, job_id, 1800)['inference']
         alias = inference['model']
         answers = list(answers)
         deadline = time.monotonic() + 1200
@@ -306,12 +306,50 @@ class Cookbook:
         self.save()
         return self.report['checkpoint']
 
+    def reuse_training_run(self, path, cases):
+        previous = json.loads((path / 'report.json').read_text())
+        for field in ('environment', 'assets', 'model', 'model_revision', 'dataset_revision',
+                      'training_rows', 'training_steps', 'decoding'):
+            if previous[field] != self.report[field]:
+                raise ValueError(f'Previous run differs in {field}')
+        base = json.loads((path / 'base-answers.json').read_text())
+        for case, answer in zip(cases, base, strict=True):
+            if (case['id'] != answer['id'] or case['images'] != answer['images']
+                    or not math.isclose(word_f1(answer['answer'], case['reference']), answer['f1'])):
+                raise ValueError('Previous Base answers differ from this evaluation')
+        identity = {'model': MODEL, 'revision': MODEL_REVISION}
+        for role, kind in (('base', 'inference'), ('train', 'train')):
+            entry = previous['jobs'][role]
+            job = self.get_job(entry['job_id'])
+            if (job['type'] != kind or job['request_id'] != entry['request_id']
+                    or any(job.get(key) != value for key, value in self.owner.items())):
+                raise ValueError(f'Previous {role} Job does not match the selected project')
+            if role == 'base':
+                inference = job['inference']
+                if (inference['model_identity'] != identity or inference['inputs']
+                        or inference['recipe']['uri'] != 'envloop://recipes/' + self.refs['inference']):
+                    raise ValueError('Previous Base Job differs from the pinned Base model')
+            elif job['status'] not in SUCCEEDED:
+                raise ValueError('Previous Train Job did not succeed')
+            if job['status'] not in TERMINAL or not entry.get('released'):
+                raise ValueError(f'Previous {role} Job has not finished cleanup')
+            self.report['jobs'][role] = {key: entry[key] for key in ('type', 'request_id', 'job_id')}
+            self.release(role)
+        self.report['dataset'] = previous['dataset']
+        self.report['reused_run_id'] = previous['run_id']
+        write_json(self.out / 'base-answers.json', base)
+        checkpoint = self.verify_checkpoint(job)
+        if checkpoint != previous['checkpoint']:
+            raise ValueError('Previous Checkpoint differs from the published Train result')
+        return base, checkpoint
+
 
 def main():
     parser = argparse.ArgumentParser(description='Train and evaluate the Qwen3.8-27B MMDU cookbook')
     parser.add_argument('--env', choices=('prod', 'staging', 'local'), default='prod')
     parser.add_argument('--source', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--reuse-training-run', type=Path, help='Reuse a completed Base and Train run for LoRA evaluation')
     parser.add_argument('--config', type=Path, default=HERE / 'assets.toml')
     parser.add_argument('--cli', default=os.environ.get('EL', 'el'))
     parser.add_argument('--confirm-paid', action='store_true')
@@ -336,9 +374,12 @@ def main():
         try:
             cookbook.preflight()
             cases, excluded = load_benchmark(args.source)
-            dataset = cookbook.dataset(excluded)
-            base = cookbook.evaluate('base', cases)
-            checkpoint = cookbook.train(dataset)
+            if args.reuse_training_run:
+                base, checkpoint = cookbook.reuse_training_run(args.reuse_training_run, cases)
+            else:
+                dataset = cookbook.dataset(excluded)
+                base = cookbook.evaluate('base', cases)
+                checkpoint = cookbook.train(dataset)
             lora = cookbook.evaluate('lora', cases, checkpoint)
             scores = paired_scores(base, lora)
             scores['passed'] = scores['delta'] >= args.min_gain

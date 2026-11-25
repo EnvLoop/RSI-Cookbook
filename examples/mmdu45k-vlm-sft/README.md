@@ -48,6 +48,11 @@ budget defaults to $10 out of `--max-cost-usd 20`. The script checks observed
 inference cost while waiting and before each question, with a $5 stop threshold
 per inference Job by default. The platform settles inference usage after cleanup.
 
+If LoRA evaluation needs a retry after Base and Train have completed, use the
+same inputs, add `--reuse-training-run outputs/mmdu-27b-prod`, and select a new
+`--output` directory. The script verifies the previous Jobs and Checkpoint in
+the selected project before submitting a new LoRA inference Job.
+
 ## What the workflow measures
 
 1. From MMDU-45k, deterministically select 96 long dialogues with two to five
