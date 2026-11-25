@@ -1,0 +1,362 @@
+import argparse
+import json
+import math
+import os
+import re
+import subprocess
+import tempfile
+import time
+import tomllib
+from pathlib import Path
+from uuid import uuid4
+
+from data import (
+    CHAT_BODY_LIMIT,
+    REVISION,
+    check_source,
+    load_benchmark,
+    paired_scores,
+    prepare_train,
+    word_f1,
+)
+
+MODEL = 'Qwen/Qwen3.8-27B'
+MODEL_REVISION = '1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0'
+TERMINAL = {'cancelled', 'canceled', 'completed', 'succeeded', 'failed', 'stopped'}
+SUCCEEDED = {'completed', 'succeeded'}
+HERE = Path(__file__).resolve().parent
+DECODING = {'temperature': 0, 'max_tokens': 768, 'chat_template_kwargs': {'enable_thinking': False}}
+
+
+def write_json(path, value):
+    temporary = path.with_suffix('.tmp')
+    temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    temporary.replace(path)
+    return path
+
+
+def write_request(path, value):
+    raw = json.dumps(value, ensure_ascii=False, separators=(',', ':')).encode()
+    if len(raw) > CHAT_BODY_LIMIT:
+        raise ValueError('Inference request exceeds the 1 MiB body limit')
+    path.write_bytes(raw)
+    return path
+
+
+class CLIError(RuntimeError):
+    def __init__(self, command, stderr):
+        match = re.search(r'^Error: ([A-Z0-9_]+)', stderr, re.MULTILINE)
+        self.code = match[1] if match else 'CLI_FAILED'
+        super().__init__(f'{command[0]} {command[1]} failed ({self.code})')
+
+
+class Cookbook:
+    def __init__(self, args, cli_home):
+        self.args = args
+        self.out = args.output.resolve()
+        self.refs = tomllib.loads(args.config.read_text())['assets']
+        for kind, ref in self.refs.items():
+            digits = 40 if kind == 'runner' else 64
+            if not re.fullmatch(rf'[^/\s@]+/[^/\s@]+@[0-9a-f]{{{digits}}}', ref):
+                raise ValueError(f'Expected an immutable asset pin for {kind}')
+        self.env = dict(os.environ, ENVLOOP_HOME=cli_home)
+        prefix = f'ENVLOOP_{args.env.upper()}_'
+        for field in ('BASE_URL', 'API_KEY', 'WORKSPACE_ID', 'PROJECT_ID'):
+            key = 'ENVLOOP_' + field
+            value = self.env.get(prefix + field) or self.env.get(key)
+            if not value:
+                raise ValueError(f'Missing {prefix + field}')
+            self.env[key] = value
+        if args.env == 'prod' and self.env['ENVLOOP_BASE_URL'].rstrip('/') != 'https://api.envloop.ai':
+            raise ValueError('Expected the production API origin')
+        self.owner = {field: self.env['ENVLOOP_' + field.upper()] for field in ('workspace_id', 'project_id')}
+        self.report = {
+            'status': 'running', 'run_id': uuid4().hex, 'jobs': {}, 'assets': self.refs,
+            'model': MODEL, 'model_revision': MODEL_REVISION,
+            'dataset_revision': REVISION, 'training_rows': args.train_rows, 'training_steps': args.steps,
+            'target_gain': args.min_gain, 'max_cost_usd': args.max_cost_usd,
+            'environment': args.env, 'decoding': DECODING,
+        }
+
+    def save(self):
+        write_json(self.out / 'report.json', self.report)
+
+    def cli(self, *command, timeout=150, read=False, terminal=False):
+        for attempt in range(3 if read else 1):
+            try:
+                response = subprocess.run([self.args.cli, *command, '--json'], env=self.env, capture_output=True,
+                                          text=True, check=False, timeout=timeout, stdin=subprocess.DEVNULL)
+                if response.returncode:
+                    if terminal and response.stdout.lstrip().startswith('{'):
+                        receipt = json.loads(response.stdout)
+                        if receipt.get('status') in TERMINAL and receipt.get('job_id') == command[2]:
+                            return receipt
+                    raise CLIError(command, response.stderr)
+                return json.loads(response.stdout)
+            except (CLIError, subprocess.TimeoutExpired) as error:
+                code = getattr(error, 'code', 'REQUEST_TIMEOUT')
+                if not read or attempt == 2 or code not in {
+                    'NETWORK_ERROR', 'SOURCE_UNAVAILABLE', 'RESPONSE_INTERRUPTED', 'REQUEST_TIMEOUT',
+                }:
+                    raise
+                time.sleep(4 * (attempt + 1))
+
+    def preflight(self):
+        scope = self.cli('auth', 'status', '--check', read=True)
+        effective = scope.get('scope') or scope.get('effective') or {}
+        if scope['check'] != 'access_confirmed' or any(effective.get(key) != value for key, value in self.owner.items()):
+            raise RuntimeError('Authentication scope differs from the selected project')
+        runner = self.cli('runner', 'get', self.refs['runner'], read=True)
+        if runner['status'] != 'ready' or f"{runner['name']}@{runner['revision']}" != self.refs['runner']:
+            raise RuntimeError('Pinned Bash Runner is unavailable')
+        for kind in ('train', 'inference'):
+            uri = 'envloop://recipes/' + self.refs[kind]
+            recipe = self.cli('recipe', 'get', uri, read=True)['asset']
+            if recipe['status'] != 'ready' or recipe['uri'] != uri:
+                raise RuntimeError(f'Pinned {kind} Recipe is unavailable')
+
+    def dataset(self, excluded):
+        directory = self.out / 'dataset'
+        manifest = prepare_train(self.args.source, directory, excluded, self.args.train_rows)
+        manifest_path = write_json(directory / 'manifest.json', manifest)
+        result = self.cli('dataset', 'create', '--file', str(manifest_path), '--directory', str(directory / 'files'),
+                          '--wait', '--timeout', '420', timeout=450)['asset']
+        if result['status'] != 'ready' or result['visibility'] != 'private' or result['owner'] != self.owner:
+            raise RuntimeError('Expected the private training Dataset in the selected project')
+        files = self.cli('dataset', 'file', 'list', result['uri'], read=True)['items']
+        if len(files) != 1 or files[0]['sha256'] != manifest['files'][0]['sha256']:
+            raise RuntimeError('Published training bytes differ from the prepared Dataset')
+        dataset = {key: result[key] for key in ('uri', 'manifest_sha256')} | {'config': 'default', 'split': 'train'}
+        self.report['dataset'] = dataset | {'records_sha256': files[0]['sha256']}
+        self.save()
+        return dataset
+
+    def submit(self, role, kind, gpu, **fields):
+        spec = {
+            'schema': 'envloop.job/v2', 'type': kind, 'name': 'mmdu45k-' + role,
+            'runner': self.refs['runner'], 'recipe': self.refs[kind],
+            'resources': {'gpu_type': gpu, 'gpus': 1, 'cpus': 8, 'memory_mb': 65536,
+                          'storage_mb': 153600, 'shm_mb': 16384}, **fields,
+        }
+        resolve_path = write_json(self.out / f'{role}-resolve-request.json', {'spec': spec})
+        resolved = self.cli('job', 'resolve', '--spec', str(resolve_path), read=True)
+        params = resolved['spec']['params']
+        revision = params['revision' if kind == 'inference' else 'model_revision']
+        if (params['model'], revision) != (MODEL, MODEL_REVISION):
+            raise RuntimeError('Resolved model identity differs from the cookbook pin')
+        if kind == 'inference' and params['engine_args'].get('image_per_prompt', 0) < 9:
+            raise RuntimeError('Inference Recipe must accept at least nine images for this evaluation')
+        write_json(self.out / f'{role}-resolved.json', resolved)
+        request_id = uuid4().hex
+        path = write_json(self.out / f'{role}-request.json', {'spec': spec, 'request_id': request_id})
+        entry = {'type': kind, 'request_id': request_id}
+        self.report['jobs'][role] = entry
+        self.save()
+        try:
+            entry['job_id'] = self.cli('job', 'submit', '--type', kind, '--spec', str(path))['job_id']
+        except CLIError as error:
+            if error.code in {'JOB_OPTION_UNSUPPORTED', 'BUDGET_BELOW_TRIAL_COST', 'INVALID_BUDGET'}:
+                entry['rejected'] = error.code
+                self.save()
+            raise
+        self.save()
+        print('SUBMITTED', role, entry['job_id'], flush=True)
+        return entry['job_id']
+
+    def get_job(self, job_id):
+        return self.cli('job', 'get', job_id, read=True, terminal=True)
+
+    def check_inference_cost(self, job):
+        cost = float((job['inference'].get('estimated_cost') or {}).get('total_usd') or 0)
+        cap = self.args.max_cost_usd / 4
+        if not math.isfinite(cost) or not 0 <= cost < cap:
+            raise RuntimeError('Inference cost reached its observed stop threshold')
+
+    def wait(self, role, job_id, timeout):
+        deadline = time.monotonic() + timeout
+        last = None
+        while time.monotonic() < deadline:
+            job = self.get_job(job_id)
+            detail = job.get('inference') or job.get('training') or {}
+            state = (job['status'], detail.get('service_status') or detail.get('state'))
+            if state != last:
+                print('STATE', role, *state, flush=True)
+                last = state
+            if job['status'] in TERMINAL:
+                if role == 'train' and job['status'] in SUCCEEDED:
+                    return job
+                write_json(self.out / f'{role}-terminal.json', job)
+                raise RuntimeError(f'{role} ended in {state}')
+            if role != 'train':
+                self.check_inference_cost(job)
+                if state[1] == 'READY':
+                    return job
+            time.sleep(15)
+        raise TimeoutError(f'{role} exceeded its wait deadline')
+
+    def release(self, role):
+        entry = self.report['jobs'][role]
+        if entry.get('released'):
+            return
+        if 'job_id' not in entry:
+            jobs = self.cli('job', 'list', '--type', entry['type'], '--limit', '100', read=True)['items']
+            matches = [job['job_id'] for job in jobs if job.get('request_id') == entry['request_id']]
+            if not matches and entry.get('rejected'):
+                return
+            if len(matches) != 1:
+                raise RuntimeError(f'Submission outcome unavailable for {role}')
+            entry['job_id'] = matches[0]
+        job_id = entry['job_id']
+        if self.get_job(job_id)['status'] not in TERMINAL:
+            self.cli('job', 'stop', job_id)
+        deadline = time.monotonic() + 600
+        while time.monotonic() < deadline:
+            job = self.get_job(job_id)
+            inference = job.get('inference')
+            if inference:
+                replicas = inference.get('replicas') or {}
+                complete = (inference.get('cleanup_confirmed') is True and inference['service_status'] == 'DELETED'
+                            and replicas.get('active') == replicas.get('ready') == 0)
+                cost = inference.get('estimated_cost') or {}
+            else:
+                complete = (job.get('training') or {}).get('cleanup_confirmed') is True
+                cost = job.get('cost') or {}
+            if job['status'] in TERMINAL and complete and cost.get('complete') is True:
+                entry.update(released=True, cost_usd=float(cost['total_usd']))
+                write_json(self.out / f'{role}-release.json', job)
+                self.save()
+                print('RELEASED', role, entry['cost_usd'], flush=True)
+                return
+            time.sleep(12)
+        raise TimeoutError(f'{role} release or cost remains unconfirmed')
+
+    def evaluate(self, role, cases, checkpoint=None):
+        job_id = self.submit(
+            role, 'inference', self.args.infer_gpu, inputs={'checkpoint': checkpoint} if checkpoint else {},
+            params={'max_model_len': 16384},
+            scaling={'min_replicas': 1, 'max_replicas': 1},
+        )
+        return self.collect_answers(role, cases, job_id)
+
+    def collect_answers(self, role, cases, job_id, answers=()):
+        inference = self.wait(role, job_id, 1200)['inference']
+        alias = inference['model']
+        answers = list(answers)
+        deadline = time.monotonic() + 1200
+        for case in cases[len(answers):]:
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f'{role} evaluation exceeded its deadline')
+            self.check_inference_cost(self.get_job(job_id))
+            path = write_request(self.out / f'{role}-chat.json', {
+                'model': alias, 'messages': case['messages'], **DECODING,
+            })
+            response = self.cli('job', 'chat', job_id, '--spec', str(path), '--timeout-seconds', '120',
+                                read=True, timeout=135)
+            choice = response['choices'][0]
+            answer = choice['message']['content']
+            if not isinstance(answer, str) or not answer.strip() or response['usage']['prompt_tokens'] <= 0:
+                raise RuntimeError(f"Missing answer or usage for {role} question {case['id']}")
+            record = {'id': case['id'], 'images': case['images'], 'answer': answer,
+                      'usage': response['usage'], 'finish_reason': choice['finish_reason'],
+                      'f1': word_f1(answer, case['reference'])}
+            answers.append(record)
+            write_json(self.out / f'{role}-answers.json', answers)
+            print('ANSWER', role, case['id'], record['usage']['prompt_tokens'], round(record['f1'], 5), flush=True)
+        self.release(role)
+        return answers
+
+    def train(self, dataset):
+        job_id = self.submit(
+            'train', 'train', self.args.train_gpu, inputs={'train_dataset': dataset},
+            params={'model': MODEL, 'model_revision': MODEL_REVISION, 'max_steps': self.args.steps,
+                    'max_length': 10240, 'target_modules': ['q_proj', 'v_proj'], 'lora_rank': 16,
+                    'learning_rate': 0.0002, 'timeout_seconds': 2700, 'max_retries': 0},
+            outputs={'model': 'cookbook/mmdu45k-qwen38-27b', 'revision': self.report['run_id']},
+            repeat=1, budget={'max_cost_usd': self.args.max_cost_usd / 2},
+        )
+        job = self.wait('train', job_id, 3300)
+        self.release('train')
+        return self.verify_checkpoint(job)
+
+    def verify_checkpoint(self, job):
+        job_id = job['job_id']
+        trial, = job['training']['trials']
+        checkpoint, = trial['result']['checkpoints']
+        uri = checkpoint['published']['uri']
+        asset = self.cli('checkpoint', 'get', uri, read=True)['asset']
+        producer = asset['details']['manifest']['producer']
+        if (asset['status'] != 'ready' or asset['owner'] != self.owner or asset['visibility'] != 'private'
+                or asset['manifest_sha256'] != checkpoint['published']['manifest_sha256']
+                or producer['job_id'] != job_id or producer['trial_id'] != trial['trial_id']):
+            raise RuntimeError('Checkpoint does not belong to the expected Train Trial')
+        self.cli('trial', 'artifact', 'download', trial['trial_id'], '--output', str(self.out / 'train-artifacts'),
+                 timeout=420)
+        artifacts = self.out / 'train-artifacts'
+        losses = [json.loads(line) for line in (artifacts / 'loss.jsonl').read_text().splitlines()]
+        if [row['step'] for row in losses] != list(range(1, self.args.steps + 1)) or not all(
+            math.isfinite(row['loss']) for row in losses
+        ):
+            raise RuntimeError('Expected a finite loss for every configured training step')
+        trackio = self.cli('job', 'metrics', job_id, read=True)['loss']['per_step']
+        write_json(self.out / 'train-metrics.json', trackio)
+        self.report['training'] = json.loads((artifacts / 'result.json').read_text())['metrics'] | {
+            'public_loss_count': len(trackio),
+        }
+        self.report['checkpoint'] = {key: asset[key] for key in ('uri', 'manifest_sha256')}
+        self.save()
+        return self.report['checkpoint']
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Train and evaluate the Qwen3.8-27B MMDU cookbook')
+    parser.add_argument('--env', choices=('prod', 'staging', 'local'), default='prod')
+    parser.add_argument('--source', type=Path, required=True)
+    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--config', type=Path, default=HERE / 'assets.toml')
+    parser.add_argument('--cli', default=os.environ.get('EL', 'el'))
+    parser.add_argument('--confirm-paid', action='store_true')
+    parser.add_argument('--train-rows', type=int, default=96)
+    parser.add_argument('--steps', type=int, default=120)
+    parser.add_argument('--train-gpu', default='H200')
+    parser.add_argument('--infer-gpu', default='A100-80GB')
+    parser.add_argument('--max-cost-usd', type=float, default=20)
+    parser.add_argument('--min-gain', type=float, default=0.01)
+    args = parser.parse_args()
+    if not args.confirm_paid or not 2 <= args.train_rows <= 512 or not 2 <= args.steps <= 1000:
+        parser.error('Confirm the paid run and choose 2–512 train rows and 2–1000 steps')
+    if not 1 <= args.max_cost_usd <= 50 or not 0 < args.min_gain <= 1:
+        parser.error('Choose a budget in [1, 50] and a gain in (0, 1]')
+    os.umask(0o077)
+    args.source = args.source.resolve()
+    check_source(args.source)
+    args.output.mkdir(mode=0o700, parents=True)
+    with tempfile.TemporaryDirectory(prefix='mmdu-envloop-') as cli_home:
+        cookbook = Cookbook(args, cli_home)
+        cookbook.save()
+        try:
+            cookbook.preflight()
+            cases, excluded = load_benchmark(args.source)
+            dataset = cookbook.dataset(excluded)
+            base = cookbook.evaluate('base', cases)
+            checkpoint = cookbook.train(dataset)
+            lora = cookbook.evaluate('lora', cases, checkpoint)
+            scores = paired_scores(base, lora)
+            scores['passed'] = scores['delta'] >= args.min_gain
+            write_json(args.output / 'paired-scores.json', scores)
+            cookbook.report.update(score=scores, status='passed' if scores['passed'] else 'target_missed')
+        except (Exception, KeyboardInterrupt) as error:
+            cookbook.report.update(status='failed', error=str(error))
+            print('FAILED', error, flush=True)
+        finally:
+            for role in reversed(cookbook.report['jobs']):
+                try:
+                    cookbook.release(role)
+                except Exception as error:
+                    cookbook.report.setdefault('cleanup_errors', {})[role] = str(error)
+            cookbook.save()
+        print('RESULT', cookbook.report['status'], flush=True)
+        return 0 if cookbook.report['status'] == 'passed' and not cookbook.report.get('cleanup_errors') else 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

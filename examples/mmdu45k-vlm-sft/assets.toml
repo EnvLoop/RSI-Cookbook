@@ -1,0 +1,4 @@
+[assets]
+runner = "envloop/bash@bb4796970afb34ea5b4b62eaca2bbbb8bca9c41f"
+train = "envloop/train-vlm-sft@b037abfb493a94f0482c8feeb6a69bf6dc5f8bc5253440637d661f09f1f26014"
+inference = "envloop/qwen38-27b-vlm@ed11aef77af4e4275efde8746f987bbf566dc7c483299c2a2e89d021cd355bac"
