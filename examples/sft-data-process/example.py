@@ -16,7 +16,8 @@ def write_json(path: Path, value: object) -> None:
     path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
 
 
-def prepare(output: Path, namespace: str, version: str, runner: str, recipe: str, recipe_commit: str) -> None:
+def prepare(output: Path, namespace: str, version: str, runner: str, recipe: str, recipe_commit: str,
+            *, judge: bool = False) -> None:
     if any(not IDENTITY.fullmatch(value) or ".." in value for value in (namespace, version)):
         raise ValueError("Use a valid Dataset namespace and version")
     for selector, length in ((runner, 40), (recipe, 64)):
@@ -25,7 +26,12 @@ def prepare(output: Path, namespace: str, version: str, runner: str, recipe: str
     if not re.fullmatch(r"[0-9a-f]{40}", recipe_commit):
         raise ValueError("Use the published Recipe's full source commit")
     commit = subprocess.check_output(["git", "-C", str(EXAMPLE), "rev-parse", "HEAD"], text=True).strip()
-    raw = subprocess.check_output(["git", "-C", str(EXAMPLE), "show", f"{commit}:./records.jsonl"])
+    fixture = "judge-records.jsonl" if judge else "records.jsonl"
+    raw = subprocess.check_output(["git", "-C", str(EXAMPLE), "show", f"{commit}:./{fixture}"])
+    pipeline = json.loads((EXAMPLE / "pipeline.json").read_text(encoding="utf-8"))
+    if judge:
+        pipeline["filters"].append("envloop/llm-judge")
+        pipeline["on_init_error"] = "fail"
     output.mkdir(parents=True, mode=0o700)
     path = "train/records.jsonl"
     files = output / "input"
@@ -47,7 +53,7 @@ def prepare(output: Path, namespace: str, version: str, runner: str, recipe: str
                 "config": "default", "split": "train",
             }},
             "params": {
-                "pipeline": json.loads((EXAMPLE / "pipeline.json").read_text(encoding="utf-8")),
+                "pipeline": pipeline,
                 "output_dataset": f"{namespace}/sft-demo-clean@{version}",
                 "recipe_source_commit": recipe_commit,
                 "workers": 2, "shard_bytes": 256, "timeout_seconds": 600,

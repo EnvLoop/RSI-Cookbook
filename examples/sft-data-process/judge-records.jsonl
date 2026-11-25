@@ -1,0 +1,3 @@
+{"id":"relevant","messages":[{"role":"user","content":"What is two plus three?"},{"role":"assistant","thinking":"Start with two and add three to get five.","content":"Five."},{"role":"user","content":"Double that result."},{"role":"assistant","content":"<think>The earlier answer was five, and two times five equals ten.</think>\n\nTen."}]}
+{"id":"unrelated","prompt":"What is the capital of France?","answer":"<think>To grow a cactus, use well-draining soil and water it sparingly.</think>\n\nParis."}
+{"id":"no-thinking","prompt":"Name a primary color.","answer":"Blue."}
