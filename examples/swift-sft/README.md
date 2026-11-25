@@ -11,9 +11,10 @@ python examples/swift-sft/run.py --plan
 ```
 
 Copy `assets.example.toml` and fill in the full Bash Runner commit and the
-published Swift Recipe digest. The example pins a Swift-enabled unified image
-and a full Hugging Face commit for Qwen2.5-0.5B-Instruct, with its Swift chat
-template. The project needs access to the assets and the image registry.
+published Swift Recipe digest that supports ms-swift `4.7.0.dev0`. The example
+pins a unified image built from the `EnvLoop/ms-swift` fork and a Hugging Face
+commit for Qwen2.5-0.5B-Instruct, with its Swift chat template. The project needs
+access to the assets and the image registry.
 Run the workflow from a Git checkout so the generated Dataset can record the
 commit containing the synthetic records.
 
