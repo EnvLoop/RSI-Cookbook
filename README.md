@@ -18,5 +18,7 @@ your project's platform rsi-agent. Both use the same public `el` CLI.
 - [PCB-Bench image-text SFT](examples/pcb-vlm-sft/README.md):
   publish a multimodal training Dataset, run Qwen3.8-27B LoRA SFT, verify the
   worker Checkpoint, and compare base and adapter inference on staging or local.
+- [MMDU-45k multi-image SFT](examples/mmdu45k-vlm-sft/README.md) uses
+  Qwen3.8-27B and compares Base and LoRA on the same held-out long dialogues.
 
 Recipe source lives in [`envloop_cookbook/recipes/`](envloop_cookbook/recipes/).
