@@ -15,6 +15,8 @@ your project's platform rsi-agent. Both use the same public `el` CLI.
 - [Finance decision preparation](examples/finance-decision-prepare/README.md):
   upload a Recipe, run a CPU Sandbox Job, and download a ready training Dataset
   with held-out validation, test, and calibration data.
+- [SFT data processing](examples/sft-data-process/README.md) shows how to filter
+  synthetic JSONL, run a CPU Sandbox Job, and verify the published Dataset.
 - [PCB-Bench image-text SFT](examples/pcb-vlm-sft/README.md):
   publish a multimodal training Dataset, run Qwen3.8-27B LoRA SFT, verify the
   worker Checkpoint, and compare base and adapter inference on staging or local.
