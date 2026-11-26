@@ -59,12 +59,16 @@ class Cookbook:
     def save(self):
         write_json(self.out / 'report.json', self.report)
 
-    def cli(self, *command, timeout=150, read=False):
+    def cli(self, *command, timeout=150, read=False, terminal=False):
         for attempt in range(3 if read else 1):
             try:
                 result = subprocess.run([self.args.cli, *command, '--json'], env=self.env, capture_output=True,
                                         text=True, timeout=timeout, stdin=subprocess.DEVNULL)
                 if result.returncode:
+                    if terminal and result.stdout.lstrip().startswith('{'):
+                        job = json.loads(result.stdout)
+                        if job.get('job_id') == command[2] and job.get('status') in TERMINAL:
+                            return job
                     raise CLIError(command, result.stderr)
                 return json.loads(result.stdout)
             except (CLIError, subprocess.TimeoutExpired) as error:
@@ -124,7 +128,7 @@ class Cookbook:
                 or [item['sha256'] for item in items] != [manifest['files'][0]['sha256']]):
             raise RuntimeError('Published training Dataset differs from the prepared bytes or project')
         dataset = {'uri': uri, 'manifest_sha256': asset['manifest_sha256'], 'config': 'default', 'split': 'train'}
-        self.report['dataset'] = dataset | {'records_sha256': items[0]['sha256'], 'source_commit': source_commit}
+        self.report['dataset'] = dataset | {'records_sha256': items[0]['sha256']}
         self.save()
         return dataset
 
@@ -160,7 +164,7 @@ class Cookbook:
         return entry['job_id']
 
     def observe(self, job_id):
-        return self.cli('job', 'get', job_id, read=True)
+        return self.cli('job', 'get', job_id, read=True, terminal=True)
 
     def cost(self, job):
         cost = float((job['inference'].get('estimated_cost') or {}).get('total_usd') or 0)
@@ -248,6 +252,32 @@ class Cookbook:
         self.release(role)
         return answers
 
+    def reuse_base(self, path, cases):
+        previous = json.loads((path / 'report.json').read_text())
+        for field in ('environment', 'assets', 'model', 'model_revision', 'source', 'decoding', 'eval_sha256'):
+            if previous[field] != self.report[field]:
+                raise ValueError(f'Previous Base run differs in {field}')
+        entry = previous['jobs']['base']
+        job = self.observe(entry['job_id'])
+        inference = job['inference']
+        if (job['type'] != 'inference' or job['request_id'] != entry['request_id'] or job['status'] not in TERMINAL
+                or any(job.get(key) != value for key, value in self.owner.items()) or inference['inputs']
+                or inference['model_identity'] != {'model': MODEL, 'revision': REVISION}
+                or inference['recipe']['uri'] != 'envloop://recipes/' + self.refs['inference']
+                or inference['service_status'] != 'DELETED' or not inference['cleanup_confirmed']):
+            raise ValueError('Previous Base Job differs from the pinned model or cleanup is unconfirmed')
+        answers = json.loads((path / 'base-answers.json').read_text())
+        for case, answer in zip(cases, answers, strict=True):
+            score = action_score(parse_action(answer['answer']), case['target'], case['width'], case['height'])
+            if (answer['id'], answer['task'], answer['target'], answer['result']) != (case['id'], case['task'], case['target'], score):
+                raise ValueError('Previous Base answer differs from the fixed evaluation')
+        self.report['jobs']['base'] = dict(entry)
+        self.release('base')
+        write_json(self.out / 'base-answers.json', answers)
+        self.report['reused_base_run'] = previous['run_id']
+        self.save()
+        return answers
+
     def train(self, dataset):
         job_id = self.submit('train', 'train', inputs={'train_dataset': dataset}, repeat=1,
                              budget={'max_cost_usd': self.args.max_cost_usd / 2},
@@ -255,7 +285,7 @@ class Cookbook:
                              params={'trainer': 'swift', 'swift_model_type': 'qwen3_5', 'swift_template': 'qwen3_5',
                                      'model': MODEL, 'model_revision': REVISION, 'seed': SEED,
                                      'max_steps': self.args.steps, 'max_length': MAX_CONTEXT, 'lora_rank': 16,
-                                     'target_modules': ['q_proj', 'v_proj'], 'lora_alpha': 32, 'enable_thinking': False,
+                                     'target_modules': ['q_proj', 'v_proj'], 'lora_alpha': 32,
                                      'gradient_checkpointing': True, 'lr_scheduler': 'cosine', 'warmup_ratio': 0.05,
                                      'learning_rate': 0.0002, 'timeout_seconds': 2700, 'max_retries': 0})
         job = self.wait('train', job_id)
@@ -306,6 +336,7 @@ def main():
     parser = argparse.ArgumentParser(description='Train and evaluate a Swift LoRA on CaxWorld desktop actions')
     parser.add_argument('--env', choices=('prod', 'staging', 'local'), default='prod')
     parser.add_argument('--source', type=Path, help='Use a local copy of the pinned bundle')
+    parser.add_argument('--reuse-base', type=Path, help='Reuse a completed, released Base run')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--cli', default=os.environ.get('EL', 'el'))
     parser.add_argument('--gpu', default='A100-80GB')
@@ -332,7 +363,7 @@ def main():
                                    eval_sha256=digest(json_bytes(heldout)))
             cookbook.save()
             dataset = cookbook.dataset(train)
-            base = cookbook.evaluate('base', heldout)
+            base = cookbook.reuse_base(args.reuse_base, heldout) if args.reuse_base else cookbook.evaluate('base', heldout)
             checkpoint = cookbook.train(dataset)
             lora = cookbook.evaluate('lora', heldout, checkpoint)
             scores = paired_scores(base, lora)

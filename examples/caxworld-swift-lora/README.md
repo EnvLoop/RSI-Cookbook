@@ -28,6 +28,10 @@ default $16 allocation gives Train an $8 platform budget and each Inference
 Job a $4 observed stop threshold. The report records settled usage and
 resource release for each submitted Job.
 
+If training needs a retry after Base is complete, pass `--reuse-base` with the
+previous output directory and choose a new `--output`. The script checks the
+previous Job, project, model, release status, and every paired evaluation case.
+
 ## Evaluation
 
 - Use the original C-distribution single-action training and validation splits.
