@@ -4,6 +4,59 @@ Train Qwen3.8-27B on the screenshot and action traces in CaxWorld v4 Demo. The
 workflow evaluates the base model, trains a LoRA adapter with Swift, then
 evaluates that adapter with the same vLLM Recipe and held-out cases.
 
+## Original tool trajectories
+
+Use `--prepare-native` to verify the source archive and prepare all 120 records
+from `mdist_C/train_s0/B.jsonl`, including the example without a screenshot.
+The conversion keeps the original system prompt, tool definitions, calls and
+results, including all screenshot positions. It stores the original PNG bytes
+once per digest and leaves `norm1000` action labels intact. The demo still
+contains original-pixel cursor text in historical tool responses.
+
+```bash
+python examples/caxworld-swift-lora/run.py --prepare-native \
+  --source /path/to/bundle.tar --output outputs/caxworld-native-data
+```
+
+For a training run, pass `--native-train-recipe envloop/train-sft@<digest>` in
+place of `--prepare-native`, select the environment, provide `--confirm-paid`,
+and choose a fresh output directory. Use a published Recipe revision with
+`swift_tool_traces` support. The default `--native-max-length` is 65536. Swift
+fails on oversized processed sequences. CPU preparation reports the source
+token counts. The pinned model processor determines the actual visual and
+text token count and may resize images internally. Training uses the model’s
+`qwen3_8` Swift template with loss on the final assistant turn. The run records
+the Checkpoint, logs step loss, and leaves external quality evaluation pending.
+
+### External evaluation
+
+Compare the same pinned Base and LoRA on [ScreenSpot-Pro](https://github.com/likaixin2000/ScreenSpot-Pro-GUI-Grounding)
+for point accuracy. Start two inference Jobs using the same Recipe, decoding
+and model revision, with the Checkpoint attached to the LoRA Job. Run the
+paired comparison using the same frozen English positive annotation list and
+the original screenshot files for both models. Record its annotation SHA-256
+and per-image SHA-256. Use projects and Jobs covered by your inference budget.
+
+```bash
+python examples/caxworld-swift-lora/grounding.py --confirm-paid \
+  --annotations /path/to/frozen-cases.json --images /path/to/screenshots \
+  --base-job "$BASE_JOB" --base-model "$BASE_SERVED_NAME" \
+  --lora-job "$LORA_JOB" --lora-model "$LORA_SERVED_NAME" \
+  --output outputs/screenspot-pro-paired.jsonl
+```
+
+The scorer accepts a coordinate array or a `cu` click tool call. It maps a
+point back to the original resolution with `(x * width / 1000, y * height / 1000)`.
+For a 1080×720 image, `(900, 900)` maps to `(972, 648)`. It reports invalid
+responses separately and scores whether the point falls inside the target box.
+
+Use [OSWorld](https://github.com/xlang-ai/OSWorld) for the end-to-end comparison.
+Pin the same tasks, VM, agent wrapper, tools, step limit and decoding for both
+models. Convert normalized coordinates to the current screenshot’s dimensions
+at the tool boundary and clamp emitted integer pixel indices to image bounds.
+Evaluate with the benchmark’s final-state scorer. Use task success as the
+release metric and step loss as a training diagnostic.
+
 ## Run
 
 Use Python 3.12 or later and a project with access to a ready copy of the
