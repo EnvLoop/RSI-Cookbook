@@ -259,9 +259,27 @@ class Cookbook:
         for field in ('environment', 'assets', 'model', 'model_revision', 'source', 'decoding', 'eval_sha256'):
             if previous[field] != self.report[field]:
                 raise ValueError(f'Previous Base run differs in {field}')
-        entry = previous['jobs']['base']
+        entries = {'base': self.verify_base_job(previous['jobs']['base'])}
         if 'base-resume' in previous['jobs']:
-            raise ValueError('Select the original Base run for reuse')
+            entries['base-resume'] = self.verify_base_job(previous['jobs']['base-resume'])
+        if sum(entry['cost_usd'] for entry in entries.values()) >= self.args.max_cost_usd / 4:
+            raise ValueError('Previous Base cost exceeds the current Base allocation')
+        answers = json.loads((path / 'base-answers.json').read_text())
+        if not 0 < len(answers) <= len(cases) or ('base-resume' in entries and len(answers) != len(cases)):
+            raise ValueError('Previous Base run has an invalid number of answers')
+        for case, answer in zip(cases[:len(answers)], answers, strict=True):
+            score = action_score(parse_action(answer['answer']), case['target'], case['width'], case['height'])
+            if (answer['id'], answer['task'], answer['target'], answer['result']) != (case['id'], case['task'], case['target'], score):
+                raise ValueError('Previous Base answer differs from the fixed evaluation')
+        self.report['jobs'].update(entries)
+        write_json(self.out / 'base-answers.json', answers)
+        self.report['reused_base_run'] = previous['run_id']
+        self.save()
+        if len(answers) < len(cases):
+            return self.evaluate('base-resume', cases, previous_answers=answers)
+        return answers
+
+    def verify_base_job(self, entry):
         job = self.observe(entry['job_id'])
         inference = job['inference']
         replicas = inference.get('replicas') or {}
@@ -274,22 +292,9 @@ class Cookbook:
                 or replicas.get('active') != 0 or replicas.get('ready') != 0 or cost.get('complete') is not True):
             raise ValueError('Previous Base Job differs from the pinned model or cleanup is unconfirmed')
         prior_cost = float(cost['total_usd'])
-        if not math.isfinite(prior_cost) or not 0 <= prior_cost < self.args.max_cost_usd / 4:
-            raise ValueError('Previous Base cost exceeds the current Base allocation')
-        answers = json.loads((path / 'base-answers.json').read_text())
-        if not 0 < len(answers) <= len(cases):
-            raise ValueError('Previous Base run has an invalid number of answers')
-        for case, answer in zip(cases[:len(answers)], answers, strict=True):
-            score = action_score(parse_action(answer['answer']), case['target'], case['width'], case['height'])
-            if (answer['id'], answer['task'], answer['target'], answer['result']) != (case['id'], case['task'], case['target'], score):
-                raise ValueError('Previous Base answer differs from the fixed evaluation')
-        self.report['jobs']['base'] = dict(entry, released=True, cost_usd=prior_cost)
-        write_json(self.out / 'base-answers.json', answers)
-        self.report['reused_base_run'] = previous['run_id']
-        self.save()
-        if len(answers) < len(cases):
-            return self.evaluate('base-resume', cases, previous_answers=answers)
-        return answers
+        if not math.isfinite(prior_cost) or prior_cost < 0:
+            raise ValueError('Previous Base Job has an invalid settled cost')
+        return dict(entry, released=True, cost_usd=prior_cost)
 
     def train(self, dataset):
         job_id = self.submit('train', 'train', inputs={'train_dataset': dataset}, repeat=1,
@@ -350,7 +355,7 @@ def main():
     parser = argparse.ArgumentParser(description='Train and evaluate a Swift LoRA on CaxWorld desktop actions')
     parser.add_argument('--env', choices=('prod', 'staging', 'local'), default='prod')
     parser.add_argument('--source', type=Path, help='Use a local copy of the pinned bundle')
-    parser.add_argument('--reuse-base', type=Path, help='Reuse or complete the original released Base run')
+    parser.add_argument('--reuse-base', type=Path, help='Reuse a released Base evaluation or complete its original Job')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--cli', default=os.environ.get('EL', 'el'))
     parser.add_argument('--gpu', default='H200')

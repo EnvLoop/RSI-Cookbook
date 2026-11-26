@@ -28,11 +28,11 @@ default $40 allocation gives Train a $20 platform budget and Base and LoRA
 each a $10 observed stop threshold. The report records settled usage and
 resource release for each submitted Job.
 
-To reuse Base results, pass `--reuse-base` with the original Base run's output
-directory and choose a new `--output`. The script checks the previous Job,
-project, model, release status, and every saved answer. If the original Base
-Job stopped partway through, a new Job evaluates the remaining cases and the
-original Job's settled cost counts toward the Base threshold.
+To reuse Base results, pass `--reuse-base` with the previous run's output
+directory and choose a new `--output`. The script checks each previous Base
+Job, project, model, release status, and every saved answer. If the original
+Base Job stopped partway through, a new Job evaluates the remaining cases.
+Both Jobs' settled costs count toward the Base threshold.
 
 ## Evaluation
 
