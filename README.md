@@ -22,5 +22,7 @@ your project's platform rsi-agent. Both use the same public `el` CLI.
   worker Checkpoint, and compare base and adapter inference on staging or local.
 - [MMDU-45k multi-image SFT](examples/mmdu45k-vlm-sft/README.md) uses
   Qwen3.8-27B and compares Base and LoRA on the same held-out long dialogues.
+- [CaxWorld Swift LoRA](examples/caxworld-swift-lora/README.md) trains Qwen3.5-4B
+  on desktop actions and compares next-action accuracy on held-out tasks.
 
 Recipe source lives in [`envloop_cookbook/recipes/`](envloop_cookbook/recipes/).
