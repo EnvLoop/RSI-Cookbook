@@ -24,13 +24,15 @@ python examples/caxworld-swift-lora/run.py \
 
 Use `--source /path/to/bundle.tar` if you already have the verified archive.
 The command starts three Jobs sequentially, each using one H200. The
-default $30 allocation gives Train a $15 platform budget and each Inference
-Job a $7.50 observed stop threshold. The report records settled usage and
+default $40 allocation gives Train a $20 platform budget and Base and LoRA
+each a $10 observed stop threshold. The report records settled usage and
 resource release for each submitted Job.
 
-If training needs a retry after Base is complete, pass `--reuse-base` with the
-previous output directory and choose a new `--output`. The script checks the
-previous Job, project, model, release status, and every paired evaluation case.
+To reuse Base results, pass `--reuse-base` with the original Base run's output
+directory and choose a new `--output`. The script checks the previous Job,
+project, model, release status, and every saved answer. If the original Base
+Job stopped partway through, a new Job evaluates the remaining cases and the
+original Job's settled cost counts toward the Base threshold.
 
 ## Evaluation
 

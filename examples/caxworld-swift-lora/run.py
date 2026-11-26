@@ -166,9 +166,10 @@ class Cookbook:
     def observe(self, job_id):
         return self.cli('job', 'get', job_id, read=True, terminal=True)
 
-    def cost(self, job):
+    def cost(self, role, job):
         cost = float((job['inference'].get('estimated_cost') or {}).get('total_usd') or 0)
-        if not math.isfinite(cost) or not 0 <= cost < self.args.max_cost_usd / 4:
+        previous_cost = self.report['jobs']['base']['cost_usd'] if role == 'base-resume' else 0
+        if not math.isfinite(cost) or cost < 0 or cost + previous_cost >= self.args.max_cost_usd / 4:
             raise RuntimeError('Inference reached its observed cost stop threshold')
 
     def wait(self, role, job_id):
@@ -187,7 +188,7 @@ class Cookbook:
                 write_json(self.out / f'{role}-terminal.json', job)
                 raise RuntimeError(f'{role} ended in {state}')
             if role != 'train':
-                self.cost(job)
+                self.cost(role, job)
                 if state[1] == 'READY':
                     return job
             time.sleep(12)
@@ -225,13 +226,13 @@ class Cookbook:
             time.sleep(12)
         raise TimeoutError(f'{role} cleanup or cost settlement remains unconfirmed')
 
-    def evaluate(self, role, cases, checkpoint=None):
+    def evaluate(self, role, cases, checkpoint=None, previous_answers=()):
         job_id = self.submit(role, 'inference', inputs={'checkpoint': checkpoint} if checkpoint else {},
                              params={'max_model_len': MAX_CONTEXT}, scaling={'min_replicas': 1, 'max_replicas': 1})
         model_alias = self.wait(role, job_id)['inference']['model']
-        answers = []
-        for case in cases:
-            self.cost(self.observe(job_id))
+        answers = list(previous_answers)
+        for case in cases[len(answers):]:
+            self.cost(role, self.observe(job_id))
             image = {'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + case['image']}}
             payload = {'model': model_alias, 'messages': messages(case, image), **DECODING}
             if len(json_bytes(payload)) > 1024 * 1024:
@@ -246,7 +247,8 @@ class Cookbook:
             score = action_score(parse_action(answer), case['target'], case['width'], case['height'])
             answers.append({'id': case['id'], 'task': case['task'], 'answer': answer, 'target': case['target'],
                             'result': score, 'usage': response['usage'], 'finish_reason': choice['finish_reason']})
-            write_json(self.out / f'{role}-answers.json', answers)
+            answer_role = 'base' if role == 'base-resume' else role
+            write_json(self.out / f'{answer_role}-answers.json', answers)
             if len(answers) % 8 == 0 or len(answers) == len(cases):
                 print('ANSWERS', role, len(answers), len(cases), mean(item['result']['action'] for item in answers), flush=True)
         self.release(role)
@@ -258,24 +260,35 @@ class Cookbook:
             if previous[field] != self.report[field]:
                 raise ValueError(f'Previous Base run differs in {field}')
         entry = previous['jobs']['base']
+        if 'base-resume' in previous['jobs']:
+            raise ValueError('Select the original Base run for reuse')
         job = self.observe(entry['job_id'])
         inference = job['inference']
+        replicas = inference.get('replicas') or {}
+        cost = inference.get('estimated_cost') or {}
         if (job['type'] != 'inference' or job['request_id'] != entry['request_id'] or job['status'] not in TERMINAL
                 or any(job.get(key) != value for key, value in self.owner.items()) or inference['inputs']
                 or inference['model_identity'] != {'model': MODEL, 'revision': REVISION}
                 or inference['recipe']['uri'] != 'envloop://recipes/' + self.refs['inference']
-                or inference['service_status'] != 'DELETED' or not inference['cleanup_confirmed']):
+                or inference['service_status'] != 'DELETED' or not inference['cleanup_confirmed']
+                or replicas.get('active') != 0 or replicas.get('ready') != 0 or cost.get('complete') is not True):
             raise ValueError('Previous Base Job differs from the pinned model or cleanup is unconfirmed')
+        prior_cost = float(cost['total_usd'])
+        if not math.isfinite(prior_cost) or not 0 <= prior_cost < self.args.max_cost_usd / 4:
+            raise ValueError('Previous Base cost exceeds the current Base allocation')
         answers = json.loads((path / 'base-answers.json').read_text())
-        for case, answer in zip(cases, answers, strict=True):
+        if not 0 < len(answers) <= len(cases):
+            raise ValueError('Previous Base run has an invalid number of answers')
+        for case, answer in zip(cases[:len(answers)], answers, strict=True):
             score = action_score(parse_action(answer['answer']), case['target'], case['width'], case['height'])
             if (answer['id'], answer['task'], answer['target'], answer['result']) != (case['id'], case['task'], case['target'], score):
                 raise ValueError('Previous Base answer differs from the fixed evaluation')
-        self.report['jobs']['base'] = dict(entry)
-        self.release('base')
+        self.report['jobs']['base'] = dict(entry, released=True, cost_usd=prior_cost)
         write_json(self.out / 'base-answers.json', answers)
         self.report['reused_base_run'] = previous['run_id']
         self.save()
+        if len(answers) < len(cases):
+            return self.evaluate('base-resume', cases, previous_answers=answers)
         return answers
 
     def train(self, dataset):
@@ -337,14 +350,14 @@ def main():
     parser = argparse.ArgumentParser(description='Train and evaluate a Swift LoRA on CaxWorld desktop actions')
     parser.add_argument('--env', choices=('prod', 'staging', 'local'), default='prod')
     parser.add_argument('--source', type=Path, help='Use a local copy of the pinned bundle')
-    parser.add_argument('--reuse-base', type=Path, help='Reuse a completed, released Base run')
+    parser.add_argument('--reuse-base', type=Path, help='Reuse or complete the original released Base run')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--cli', default=os.environ.get('EL', 'el'))
     parser.add_argument('--gpu', default='H200')
     parser.add_argument('--steps', type=int, default=120)
     parser.add_argument('--eval-per-task', type=int, default=24)
     parser.add_argument('--min-gain', type=float, default=0.01)
-    parser.add_argument('--max-cost-usd', type=float, default=30)
+    parser.add_argument('--max-cost-usd', type=float, default=40)
     parser.add_argument('--confirm-paid', action='store_true')
     args = parser.parse_args()
     if not args.confirm_paid or not 1 <= args.max_cost_usd <= 50:
