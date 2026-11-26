@@ -19,6 +19,7 @@ MODEL = 'Qwen/Qwen3.8-27B'
 REVISION = '1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0'
 TERMINAL = {'completed', 'succeeded', 'stopped', 'failed', 'cancelled', 'canceled'}
 DECODING = {'temperature': 0, 'max_tokens': 128, 'chat_template_kwargs': {'enable_thinking': False}}
+TRAIN_TIMEOUT_SECONDS = 5400
 
 
 def write_json(path, value):
@@ -173,7 +174,7 @@ class Cookbook:
             raise RuntimeError('Inference reached its observed cost stop threshold')
 
     def wait(self, role, job_id):
-        deadline = time.monotonic() + (3300 if role == 'train' else 1800)
+        deadline = time.monotonic() + (TRAIN_TIMEOUT_SECONDS + 600 if role == 'train' else 1800)
         previous = None
         while time.monotonic() < deadline:
             job = self.observe(job_id)
@@ -306,7 +307,7 @@ class Cookbook:
                                      'max_steps': self.args.steps, 'max_length': MAX_CONTEXT, 'lora_rank': 16,
                                      'target_modules': ['q_proj', 'v_proj'], 'lora_alpha': 32,
                                      'gradient_checkpointing': True, 'lr_scheduler': 'cosine', 'warmup_ratio': 0.05,
-                                     'learning_rate': 0.0002, 'timeout_seconds': 2700, 'max_retries': 0})
+                                     'learning_rate': 0.0002, 'timeout_seconds': TRAIN_TIMEOUT_SECONDS, 'max_retries': 0})
         job = self.wait('train', job_id)
         self.release('train')
         trial, = job['training']['trials']
@@ -362,7 +363,7 @@ def main():
     parser.add_argument('--steps', type=int, default=120)
     parser.add_argument('--eval-per-task', type=int, default=24)
     parser.add_argument('--min-gain', type=float, default=0.01)
-    parser.add_argument('--max-cost-usd', type=float, default=40)
+    parser.add_argument('--max-cost-usd', type=float, default=44)
     parser.add_argument('--confirm-paid', action='store_true')
     args = parser.parse_args()
     if not args.confirm_paid or not 1 <= args.max_cost_usd <= 50:
