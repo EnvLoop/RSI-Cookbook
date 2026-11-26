@@ -1,6 +1,6 @@
 # CaxWorld desktop-action SFT with Swift LoRA
 
-Train Qwen3.5-4B on the screenshot and action traces in CaxWorld v4 Demo. The
+Train Qwen3.8-27B on the screenshot and action traces in CaxWorld v4 Demo. The
 workflow evaluates the base model, trains a LoRA adapter with Swift, then
 evaluates that adapter with the same vLLM Recipe and held-out cases.
 
@@ -19,13 +19,13 @@ export ENVLOOP_PROD_WORKSPACE_ID='<workspace-id>'
 export ENVLOOP_PROD_PROJECT_ID='<project-id>'
 # Set ENVLOOP_PROD_API_KEY from your secret store before running.
 python examples/caxworld-swift-lora/run.py \
-  --env prod --output outputs/caxworld-swift-prod --confirm-paid
+  --env prod --output outputs/caxworld-swift-27b-prod --confirm-paid
 ```
 
 Use `--source /path/to/bundle.tar` if you already have the verified archive.
-The command starts three Jobs sequentially, each using one A100-80GB. The
-default $16 allocation gives Train an $8 platform budget and each Inference
-Job a $4 observed stop threshold. The report records settled usage and
+The command starts three Jobs sequentially, each using one H200. The
+default $30 allocation gives Train a $15 platform budget and each Inference
+Job a $7.50 observed stop threshold. The report records settled usage and
 resource release for each submitted Job.
 
 If training needs a retry after Base is complete, pass `--reuse-base` with the

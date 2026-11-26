@@ -15,8 +15,8 @@ from data import (MAX_CONTEXT, SEED, SOURCE_PIN, SOURCE_SHA, SOURCE_URI, action_
                   json_bytes, load_cases, messages, parse_action, training_dataset)
 
 HERE = Path(__file__).resolve().parent
-MODEL = 'Qwen/Qwen3.5-4B'
-REVISION = '851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a'
+MODEL = 'Qwen/Qwen3.8-27B'
+REVISION = '1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0'
 TERMINAL = {'completed', 'succeeded', 'stopped', 'failed', 'cancelled', 'canceled'}
 DECODING = {'temperature': 0, 'max_tokens': 128, 'chat_template_kwargs': {'enable_thinking': False}}
 
@@ -172,7 +172,7 @@ class Cookbook:
             raise RuntimeError('Inference reached its observed cost stop threshold')
 
     def wait(self, role, job_id):
-        deadline = time.monotonic() + (3300 if role == 'train' else 1200)
+        deadline = time.monotonic() + (3300 if role == 'train' else 1800)
         previous = None
         while time.monotonic() < deadline:
             job = self.observe(job_id)
@@ -281,8 +281,9 @@ class Cookbook:
     def train(self, dataset):
         job_id = self.submit('train', 'train', inputs={'train_dataset': dataset}, repeat=1,
                              budget={'max_cost_usd': self.args.max_cost_usd / 2},
-                             outputs={'model': 'cookbook/caxworld-swift-lora', 'revision': self.report['run_id']},
-                             params={'trainer': 'swift', 'swift_model_type': 'qwen3_5', 'swift_template': 'qwen3_5',
+                             outputs={'model': 'cookbook/caxworld-qwen38-27b-swift-lora',
+                                      'revision': self.report['run_id']},
+                             params={'trainer': 'swift', 'swift_model_type': 'qwen3_5', 'swift_template': 'qwen3_8',
                                      'model': MODEL, 'model_revision': REVISION, 'seed': SEED,
                                      'max_steps': self.args.steps, 'max_length': MAX_CONTEXT, 'lora_rank': 16,
                                      'target_modules': ['q_proj', 'v_proj'], 'lora_alpha': 32,
@@ -339,11 +340,11 @@ def main():
     parser.add_argument('--reuse-base', type=Path, help='Reuse a completed, released Base run')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--cli', default=os.environ.get('EL', 'el'))
-    parser.add_argument('--gpu', default='A100-80GB')
+    parser.add_argument('--gpu', default='H200')
     parser.add_argument('--steps', type=int, default=120)
     parser.add_argument('--eval-per-task', type=int, default=24)
     parser.add_argument('--min-gain', type=float, default=0.01)
-    parser.add_argument('--max-cost-usd', type=float, default=16)
+    parser.add_argument('--max-cost-usd', type=float, default=30)
     parser.add_argument('--confirm-paid', action='store_true')
     args = parser.parse_args()
     if not args.confirm_paid or not 1 <= args.max_cost_usd <= 50:
