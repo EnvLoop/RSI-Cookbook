@@ -17,6 +17,26 @@ IMAGE_NAME = re.compile(r'images/(shard-[0-9]{5}\.tar)#([a-f0-9]{64})\.png')
 SHARDS = tuple(f'shard-{index:05}.tar' for index in range(12))
 R2_SPLITS = {'train': (529463179, 'd87efc67685243e74d084d9d9ff4d439-64'),
              'validation': (20281686, '4e73801ea34fe8ea83479d2468c28024-3')}
+MODEL = 'Qwen/Qwen3.8-27B'
+MODEL_REVISION = '1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0'
+TRAIN_GPUS = 8
+MICRO_BATCH = 1
+GRAD_ACCUMULATION = 4
+TRAIN_EPOCHS = 2
+TRAIN_STEPS = TRAIN_EPOCHS * SPLITS['train'][0] // (TRAIN_GPUS * MICRO_BATCH * GRAD_ACCUMULATION)
+EVAL_STEPS = TRAIN_STEPS // 10
+
+
+def training_parameters():
+    return {
+        'trainer': 'swift', 'swift_model_type': 'qwen3_5', 'swift_template': 'qwen3_8',
+        'swift_tool_traces': True, 'model': MODEL, 'model_revision': MODEL_REVISION,
+        'seed': 17, 'max_length': CONTEXT, 'max_steps': TRAIN_STEPS,
+        'per_device_train_batch_size': MICRO_BATCH, 'gradient_accumulation_steps': GRAD_ACCUMULATION,
+        'save_steps': 1, 'swift_eval_steps': EVAL_STEPS, 'gradient_checkpointing': True,
+        'lora_rank': 16, 'lora_alpha': 32, 'target_modules': ['q_proj', 'v_proj'],
+        'learning_rate': 0.0002, 'lr_scheduler': 'cosine', 'warmup_ratio': 0.05,
+    }
 
 
 def verify_objects(root, manifests):
@@ -180,10 +200,22 @@ def package_r2_snapshot(root, image_manifest, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--directory', type=Path, required=True)
-    parser.add_argument('--manifest', type=Path, required=True, action='append')
+    parser.add_argument('--directory', type=Path)
+    parser.add_argument('--manifest', type=Path, action='append')
     parser.add_argument('--package-r2-snapshot', type=Path)
+    parser.add_argument('--show-settings', action='store_true')
     args = parser.parse_args()
+    if args.show_settings:
+        if args.directory or args.manifest or args.package_r2_snapshot:
+            parser.error('--show-settings is an independent read-only operation')
+        settings = {'train': {'resources': {'gpu_type': 'H100', 'gpus': TRAIN_GPUS},
+                              'params': training_parameters()},
+                    'inference': {'params': {'max_model_len': CONTEXT},
+                                  'chat_template_kwargs': {'enable_thinking': False}}}
+        print(json.dumps(settings, indent=2))
+        return
+    if not args.directory or not args.manifest:
+        parser.error('Dataset verification requires --directory and at least one --manifest')
     if args.package_r2_snapshot:
         if len(args.manifest) != 1:
             parser.error('R2 snapshot packaging expects one image shard manifest')

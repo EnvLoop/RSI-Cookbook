@@ -21,6 +21,15 @@ files retain their original bytes. The second asset carries reversible chunks
 of the original image tar files. Snapshot upload verifies the R2 ETags and
 image manifest. Training requires the producer's SHA-256 for both JSONL files.
 
+`dataset1.py --show-settings` prints the Dataset 1 training and serving
+parameters. Training uses one node, eight H100 GPUs, and a 32768-token context.
+Two epochs at global batch size 32 give 1250 optimizer steps. Save every step,
+validate every 125 steps, and retain the latest three checkpoints and the
+checkpoint with the lowest validation loss. Serve that selected adapter using
+vLLM at 32768 tokens. Base and LoRA evaluation use the same renderer, PNGs,
+and decoding settings. The Dataset 1 workflow requires the producer's shared
+`render_prep` implementation and its matching evaluation harness.
+
 ## Demo
 
 Train Qwen3.8-27B on the screenshot and action traces in CaxWorld v4 Demo. The
