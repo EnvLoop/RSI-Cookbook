@@ -1,5 +1,28 @@
 # CaxWorld desktop-action SFT with Swift LoRA
 
+## Verify Dataset 1
+
+`dataset1.py` verifies the original `datasets_last20sum/dataset1` training and
+validation files plus all 12 original `datasets/dataset1/images` shards. Supply
+the producer manifests for both paths. The verifier reads the source files in
+place and reports counts, token lengths and PNG integrity, including assistant
+completions that contain text without a tool call.
+
+```bash
+python examples/caxworld-swift-lora/dataset1.py \
+  --directory /path/to/dataset1 \
+  --manifest /path/to/dataset1-source-manifest.json \
+  --manifest /path/to/image-shard-manifest.json
+```
+
+Pass `--package-r2-snapshot /path/to/output` with the image shard manifest to
+package the pinned R2 snapshot for private upload. The training and validation
+files retain their original bytes. The second asset carries reversible chunks
+of the original image tar files. Snapshot upload verifies the R2 ETags and
+image manifest. Training requires the producer's SHA-256 for both JSONL files.
+
+## Demo
+
 Train Qwen3.8-27B on the screenshot and action traces in CaxWorld v4 Demo. The
 workflow evaluates the base model, trains a LoRA adapter with Swift, then
 evaluates that adapter with the same vLLM Recipe and held-out cases.
