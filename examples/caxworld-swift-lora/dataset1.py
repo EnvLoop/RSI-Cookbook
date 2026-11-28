@@ -98,7 +98,7 @@ def replay_request(root, index, served_model):
         if seen != row['images']:
             raise ValueError('The rendered image sequence differs from the original record')
     return request | {'model': served_model, 'temperature': 0, 'max_tokens': 1024,
-                      'mm_processor_kwargs': {'min_pixels': 65536, 'max_pixels': 1048576}}
+                      'mm_processor_kwargs': {'size': {'shortest_edge': 65536, 'longest_edge': 1048576}}}
 
 
 def verify_objects(root, manifests):
