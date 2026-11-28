@@ -4,10 +4,13 @@ import argparse
 import base64
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
 import tarfile
+from contextlib import ExitStack
+from itertools import islice
 from pathlib import Path
 
 PREFIX = 'zhanglezhong/caxworld/train/v4/'
@@ -25,6 +28,13 @@ GRAD_ACCUMULATION = 4
 TRAIN_EPOCHS = 2
 TRAIN_STEPS = TRAIN_EPOCHS * SPLITS['train'][0] // (TRAIN_GPUS * MICRO_BATCH * GRAD_ACCUMULATION)
 EVAL_STEPS = TRAIN_STEPS // 10
+DATASET_URI = 'envloop://datasets/cookbook/caxworld-v4-dataset1@r2-4a06e1a30393da88caa10fa3'
+DATASET_MANIFEST_SHA256 = 'b1f23ad86697556338c1dcbd83d08d5eb14294c2e9dbf60920cb7ebe64672138'
+RUNNER = 'envloop/bash@bbffa52d07d411d5872a37bf3e5d77518fbe18a5'
+
+
+def private_file(filename, flags):
+    return os.open(filename, flags, mode=0o600)
 
 
 def training_parameters():
@@ -37,6 +47,58 @@ def training_parameters():
         'lora_rank': 16, 'lora_alpha': 32, 'target_modules': ['q_proj', 'v_proj'],
         'learning_rate': 0.0002, 'lr_scheduler': 'cosine', 'warmup_ratio': 0.05,
     }
+
+
+def training_spec(recipe, revision):
+    if not re.fullmatch(r'envloop/train-sft@[a-f0-9]{64}', recipe):
+        raise ValueError('Supply the published, digest-pinned SFT Recipe')
+    dataset = {'uri': DATASET_URI, 'manifest_sha256': DATASET_MANIFEST_SHA256, 'config': 'default'}
+    return {
+        'schema': 'envloop.job/v2', 'type': 'train', 'name': 'caxworld-dataset1-qwen38-swift',
+        'runner': RUNNER, 'recipe': recipe, 'repeat': 1,
+        'resources': {'gpu_type': 'H100', 'gpus': TRAIN_GPUS, 'cpus': 32, 'memory_mb': 262144,
+                      'storage_mb': 307200, 'shm_mb': 65536},
+        'inputs': {'train_dataset': dataset | {'split': 'train'},
+                   'eval_dataset': dataset | {'split': 'validation'}},
+        'outputs': {'model': 'cookbook/caxworld-qwen38-27b-dataset1-lora', 'revision': revision},
+        'params': training_parameters() | {'timeout_seconds': 86400, 'max_retries': 0},
+    }
+
+
+def replay_request(root, index, served_model):
+    from envloop_recipe.engines.data.qwen_tool_chat import completion_request
+
+    with (root / 'validation.jsonl').open(encoding='utf-8') as stream:
+        line = next(islice(stream, index - 1, index), None)
+    if line is None:
+        raise ValueError(f'Validation row {index} is missing')
+    row = json.loads(line)
+    with ExitStack() as stack:
+        archives = {}
+        seen = []
+
+        def resolve_image(ref):
+            match = IMAGE_NAME.fullmatch(ref)
+            if match is None:
+                raise ValueError('Unexpected image reference')
+            shard, digest = match.groups()
+            if shard not in archives:
+                archives[shard] = stack.enter_context(tarfile.open(root / shard, 'r:'))
+            member = archives[shard].getmember(f'{digest}.png')
+            if not member.isfile():
+                raise ValueError('Expected a regular PNG member')
+            with archives[shard].extractfile(member) as media:
+                raw = media.read()
+            if not raw.startswith(b'\x89PNG\r\n\x1a\n') or hashlib.sha256(raw).hexdigest() != digest:
+                raise ValueError('Original PNG failed checksum verification')
+            seen.append(ref)
+            return {'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,' + base64.b64encode(raw).decode()}}
+
+        request = completion_request(row, resolve_image)
+        if seen != row['images']:
+            raise ValueError('The rendered image sequence differs from the original record')
+    return request | {'model': served_model, 'temperature': 0, 'max_tokens': 1024,
+                      'mm_processor_kwargs': {'min_pixels': 65536, 'max_pixels': 1048576}}
 
 
 def verify_objects(root, manifests):
@@ -204,7 +266,26 @@ def main():
     parser.add_argument('--manifest', type=Path, action='append')
     parser.add_argument('--package-r2-snapshot', type=Path)
     parser.add_argument('--show-settings', action='store_true')
+    parser.add_argument('--train-recipe')
+    parser.add_argument('--revision')
+    parser.add_argument('--render-request', type=Path)
+    parser.add_argument('--validation-row', type=int)
+    parser.add_argument('--served-model')
     args = parser.parse_args()
+    if sum(bool(mode) for mode in (args.show_settings, args.train_recipe, args.render_request)) > 1:
+        parser.error('Choose only one operation')
+    if args.train_recipe:
+        if not args.revision:
+            parser.error('--train-recipe requires a unique --revision')
+        print(json.dumps({'spec': training_spec(args.train_recipe, args.revision)}, indent=2))
+        return
+    if args.render_request:
+        if not args.directory or not args.validation_row or args.validation_row < 1 or not args.served_model:
+            parser.error('--render-request requires --directory, --validation-row and --served-model')
+        request = replay_request(args.directory, args.validation_row, args.served_model)
+        with open(args.render_request, 'x', encoding='utf-8', opener=private_file) as stream:
+            json.dump(request, stream, ensure_ascii=False)
+        return
     if args.show_settings:
         if args.directory or args.manifest or args.package_r2_snapshot:
             parser.error('--show-settings is an independent read-only operation')

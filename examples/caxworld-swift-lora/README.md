@@ -25,10 +25,30 @@ image manifest. Training requires the producer's SHA-256 for both JSONL files.
 parameters. Training uses one node, eight H100 GPUs, and a 32768-token context.
 Two epochs at global batch size 32 give 1250 optimizer steps. Save every step,
 validate every 125 steps, and retain the latest three checkpoints and the
-checkpoint with the lowest validation loss. Serve that selected adapter using
-vLLM at 32768 tokens. Base and LoRA evaluation use the same renderer, PNGs,
-and decoding settings. The Dataset 1 workflow requires the producer's shared
-`render_prep` implementation and its matching evaluation harness.
+checkpoint with the lowest validation loss. Generate the Job spec with
+`dataset1.py --train-recipe envloop/train-sft@<digest> --revision <run-id>`.
+Use the digest of the published Recipe that includes the Dataset 1 renderer.
+
+Serve the selected adapter using vLLM at 32768 tokens with the model's
+`chat_template.jinja` and OpenAI chat template content format. Set the
+per-prompt image limit to at least 20 and use `qwen3_coder` if parsing generated
+tool calls on the server. The training Recipe provides `render_prep` in
+`envloop_recipe.engines.data.qwen_tool_chat`. Make the `envloop-recipe` checkout
+at the published source revision importable (for example, via `PYTHONPATH`),
+and build a private replay request using the original validation data:
+
+```bash
+python examples/caxworld-swift-lora/dataset1.py \
+  --directory /path/to/dataset1 --validation-row 16 \
+  --served-model caxworld-lora --render-request /private/path/request.json
+```
+
+POST the file to vLLM's `/v1/chat/completions`. The request uses original PNGs
+and explicit image processor bounds. Use the same request with the Base
+model's serving alias to compare outputs. Screenshots can exceed the managed
+public endpoint's JSON size limit when sent inline, so send the replay request
+to vLLM from its private network. This replays a recorded action. Use real
+OSUniverse and VisualWebArena task success for cross-benchmark evaluation.
 
 ## Demo
 
