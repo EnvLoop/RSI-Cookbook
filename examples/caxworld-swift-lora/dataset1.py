@@ -41,10 +41,11 @@ def private_file(filename, flags):
     return os.open(filename, flags, mode=0o600)
 
 
-def training_parameters(gpus):
+def training_parameters(gpus, model_download_transport='auto'):
     return {
         'trainer': 'swift', 'swift_model_type': 'qwen3_5', 'swift_template': 'qwen3_8',
         'swift_tool_traces': True, 'model': MODEL, 'model_revision': MODEL_REVISION,
+        'model_download_transport': model_download_transport,
         'min_pixels': MIN_PIXELS, 'max_pixels': MAX_PIXELS, 'enable_thinking': False,
         'seed': 17, 'max_length': CONTEXT, 'max_steps': TRAIN_STEPS,
         'per_device_train_batch_size': MICRO_BATCH, 'gradient_accumulation_steps': GLOBAL_BATCH // (gpus * MICRO_BATCH),
@@ -54,7 +55,7 @@ def training_parameters(gpus):
     }
 
 
-def training_spec(recipe, revision, profile=DEFAULT_TRAIN_PROFILE):
+def training_spec(recipe, revision, profile=DEFAULT_TRAIN_PROFILE, model_download_transport='auto'):
     if not re.fullmatch(r'envloop/train-sft@[a-f0-9]{64}', recipe):
         raise ValueError('Supply the published, digest-pinned SFT Recipe')
     dataset = {'uri': DATASET_URI, 'manifest_sha256': DATASET_MANIFEST_SHA256, 'config': 'default'}
@@ -67,7 +68,7 @@ def training_spec(recipe, revision, profile=DEFAULT_TRAIN_PROFILE):
         'inputs': {'train_dataset': dataset | {'split': 'train'},
                    'eval_dataset': dataset | {'split': 'validation'}},
         'outputs': {'model': 'cookbook/caxworld-qwen38-27b-dataset1-lora', 'revision': revision},
-        'params': training_parameters(gpus) | {'timeout_seconds': 86400, 'max_retries': 0},
+        'params': training_parameters(gpus, model_download_transport) | {'timeout_seconds': 86400, 'max_retries': 0},
     }
 
 
@@ -274,6 +275,7 @@ def main():
     parser.add_argument('--show-settings', action='store_true')
     parser.add_argument('--train-recipe')
     parser.add_argument('--train-profile', choices=TRAIN_PROFILES, default=DEFAULT_TRAIN_PROFILE)
+    parser.add_argument('--model-download-transport', choices=('auto', 'http'), default='auto')
     parser.add_argument('--revision')
     parser.add_argument('--render-request', type=Path)
     parser.add_argument('--validation-row', type=int)
@@ -284,7 +286,8 @@ def main():
     if args.train_recipe:
         if not args.revision:
             parser.error('--train-recipe requires a unique --revision')
-        print(json.dumps({'spec': training_spec(args.train_recipe, args.revision, args.train_profile)}, indent=2))
+        spec = training_spec(args.train_recipe, args.revision, args.train_profile, args.model_download_transport)
+        print(json.dumps({'spec': spec}, indent=2))
         return
     if args.render_request:
         if not args.directory or not args.validation_row or args.validation_row < 1 or not args.served_model:
@@ -298,7 +301,7 @@ def main():
             parser.error('--show-settings is an independent read-only operation')
         gpu_type, gpus = TRAIN_PROFILES[args.train_profile]
         settings = {'train': {'resources': {'gpu_type': gpu_type, 'gpus': gpus},
-                              'params': training_parameters(gpus)},
+                              'params': training_parameters(gpus, args.model_download_transport)},
                     'inference': {'params': {'max_model_len': CONTEXT},
                                   'mm_processor_kwargs': IMAGE_PROCESSOR_KWARGS,
                                   'chat_template_kwargs': {'enable_thinking': False}}}

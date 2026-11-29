@@ -53,11 +53,13 @@ higher-throughput single-node configuration with the same global batch.
 `dataset1.py --show-settings --train-profile h200-4` prints the configuration.
 Generate a Job spec with the digest of the published SFT Recipe that contains
 the Dataset 1 renderer, the Swift optional Ray import fix, and the image resize
-params.
+and model download settings. `--model-download-transport http` selects the
+official Hugging Face HTTP transfer for the pinned model. `auto` is the default.
 
 ```bash
 python examples/caxworld-swift-lora/dataset1.py \
-  --train-profile h200-4 --train-recipe 'envloop/train-sft@<digest>' \
+  --train-profile h200-8 --model-download-transport http \
+  --train-recipe 'envloop/train-sft@<digest>' \
   --revision '<run-id>'
 ```
 
