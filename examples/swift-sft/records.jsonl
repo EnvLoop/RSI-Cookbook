@@ -1,0 +1,4 @@
+{"messages":[{"role":"user","content":"Answer with a single color. What color is a ripe banana peel?"},{"role":"assistant","content":"Yellow"}]}
+{"messages":[{"role":"user","content":"Answer with a single color. What color is fresh grass?"},{"role":"assistant","content":"Green"}]}
+{"messages":[{"role":"user","content":"Answer with a single color. What color is clean snow?"},{"role":"assistant","content":"White"}]}
+{"messages":[{"role":"user","content":"Answer with a single color. What color is charcoal?"},{"role":"assistant","content":"Black"}]}
