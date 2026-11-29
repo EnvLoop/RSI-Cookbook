@@ -22,11 +22,12 @@ R2_SPLITS = {'train': (529463179, 'd87efc67685243e74d084d9d9ff4d439-64'),
              'validation': (20281686, '4e73801ea34fe8ea83479d2468c28024-3')}
 MODEL = 'Qwen/Qwen3.8-27B'
 MODEL_REVISION = '1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0'
-TRAIN_GPUS = 8
 MICRO_BATCH = 1
-GRAD_ACCUMULATION = 4
+GLOBAL_BATCH = 32
+TRAIN_PROFILES = {'h200-4': ('H200', 4), 'h100-8': ('H100', 8)}
+DEFAULT_TRAIN_PROFILE = 'h200-4'
 TRAIN_EPOCHS = 2
-TRAIN_STEPS = TRAIN_EPOCHS * SPLITS['train'][0] // (TRAIN_GPUS * MICRO_BATCH * GRAD_ACCUMULATION)
+TRAIN_STEPS = TRAIN_EPOCHS * SPLITS['train'][0] // GLOBAL_BATCH
 EVAL_STEPS = TRAIN_STEPS // 10
 DATASET_URI = 'envloop://datasets/cookbook/caxworld-v4-dataset1@r2-4a06e1a30393da88caa10fa3'
 DATASET_MANIFEST_SHA256 = 'b1f23ad86697556338c1dcbd83d08d5eb14294c2e9dbf60920cb7ebe64672138'
@@ -37,31 +38,32 @@ def private_file(filename, flags):
     return os.open(filename, flags, mode=0o600)
 
 
-def training_parameters():
+def training_parameters(gpus):
     return {
         'trainer': 'swift', 'swift_model_type': 'qwen3_5', 'swift_template': 'qwen3_8',
         'swift_tool_traces': True, 'model': MODEL, 'model_revision': MODEL_REVISION,
         'seed': 17, 'max_length': CONTEXT, 'max_steps': TRAIN_STEPS,
-        'per_device_train_batch_size': MICRO_BATCH, 'gradient_accumulation_steps': GRAD_ACCUMULATION,
+        'per_device_train_batch_size': MICRO_BATCH, 'gradient_accumulation_steps': GLOBAL_BATCH // (gpus * MICRO_BATCH),
         'save_steps': 1, 'swift_eval_steps': EVAL_STEPS, 'gradient_checkpointing': True,
         'lora_rank': 16, 'lora_alpha': 32, 'target_modules': ['q_proj', 'v_proj'],
         'learning_rate': 0.0002, 'lr_scheduler': 'cosine', 'warmup_ratio': 0.05,
     }
 
 
-def training_spec(recipe, revision):
+def training_spec(recipe, revision, profile=DEFAULT_TRAIN_PROFILE):
     if not re.fullmatch(r'envloop/train-sft@[a-f0-9]{64}', recipe):
         raise ValueError('Supply the published, digest-pinned SFT Recipe')
     dataset = {'uri': DATASET_URI, 'manifest_sha256': DATASET_MANIFEST_SHA256, 'config': 'default'}
+    gpu_type, gpus = TRAIN_PROFILES[profile]
     return {
         'schema': 'envloop.job/v2', 'type': 'train', 'name': 'caxworld-dataset1-qwen38-swift',
         'runner': RUNNER, 'recipe': recipe, 'repeat': 1,
-        'resources': {'gpu_type': 'H100', 'gpus': TRAIN_GPUS, 'cpus': 32, 'memory_mb': 262144,
+        'resources': {'gpu_type': gpu_type, 'gpus': gpus, 'cpus': 32, 'memory_mb': 262144,
                       'storage_mb': 307200, 'shm_mb': 65536},
         'inputs': {'train_dataset': dataset | {'split': 'train'},
                    'eval_dataset': dataset | {'split': 'validation'}},
         'outputs': {'model': 'cookbook/caxworld-qwen38-27b-dataset1-lora', 'revision': revision},
-        'params': training_parameters() | {'timeout_seconds': 86400, 'max_retries': 0},
+        'params': training_parameters(gpus) | {'timeout_seconds': 86400, 'max_retries': 0},
     }
 
 
@@ -267,6 +269,7 @@ def main():
     parser.add_argument('--package-r2-snapshot', type=Path)
     parser.add_argument('--show-settings', action='store_true')
     parser.add_argument('--train-recipe')
+    parser.add_argument('--train-profile', choices=TRAIN_PROFILES, default=DEFAULT_TRAIN_PROFILE)
     parser.add_argument('--revision')
     parser.add_argument('--render-request', type=Path)
     parser.add_argument('--validation-row', type=int)
@@ -277,7 +280,7 @@ def main():
     if args.train_recipe:
         if not args.revision:
             parser.error('--train-recipe requires a unique --revision')
-        print(json.dumps({'spec': training_spec(args.train_recipe, args.revision)}, indent=2))
+        print(json.dumps({'spec': training_spec(args.train_recipe, args.revision, args.train_profile)}, indent=2))
         return
     if args.render_request:
         if not args.directory or not args.validation_row or args.validation_row < 1 or not args.served_model:
@@ -289,8 +292,9 @@ def main():
     if args.show_settings:
         if args.directory or args.manifest or args.package_r2_snapshot:
             parser.error('--show-settings is an independent read-only operation')
-        settings = {'train': {'resources': {'gpu_type': 'H100', 'gpus': TRAIN_GPUS},
-                              'params': training_parameters()},
+        gpu_type, gpus = TRAIN_PROFILES[args.train_profile]
+        settings = {'train': {'resources': {'gpu_type': gpu_type, 'gpus': gpus},
+                              'params': training_parameters(gpus)},
                     'inference': {'params': {'max_model_len': CONTEXT},
                                   'chat_template_kwargs': {'enable_thinking': False}}}
         print(json.dumps(settings, indent=2))

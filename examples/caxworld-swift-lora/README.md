@@ -22,8 +22,11 @@ of the original image tar files. Snapshot upload verifies the R2 ETags and
 image manifest. Training requires the producer's SHA-256 for both JSONL files.
 
 `dataset1.py --show-settings` prints the Dataset 1 training and serving
-parameters. Training uses one node, eight H100 GPUs, and a 32768-token context.
-Two epochs at global batch size 32 give 1250 optimizer steps. Save every step,
+parameters. Training uses one node and a 32768-token context. The default
+`--train-profile h200-4` uses four H200 GPUs and eight gradient accumulation
+steps. `--train-profile h100-8` uses eight H100 GPUs and four accumulation
+steps. Both use microbatch size 1 and global batch size 32 for 1250 optimizer
+steps over two epochs. Save every step,
 validate every 125 steps, and retain the latest three checkpoints and the
 checkpoint with the lowest validation loss. Generate the Job spec with
 `dataset1.py --train-recipe envloop/train-sft@<digest> --revision <run-id>`.
