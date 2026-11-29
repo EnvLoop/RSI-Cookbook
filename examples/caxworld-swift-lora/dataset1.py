@@ -16,6 +16,8 @@ from pathlib import Path
 PREFIX = 'zhanglezhong/caxworld/train/v4/'
 SPLITS = {'train': (20000, 6875), 'validation': (765, 765)}
 CONTEXT = 32768
+MIN_PIXELS = 65536
+MAX_PIXELS = 1048576
 IMAGE_NAME = re.compile(r'images/(shard-[0-9]{5}\.tar)#([a-f0-9]{64})\.png')
 SHARDS = tuple(f'shard-{index:05}.tar' for index in range(12))
 R2_SPLITS = {'train': (529463179, 'd87efc67685243e74d084d9d9ff4d439-64'),
@@ -42,6 +44,7 @@ def training_parameters(gpus):
     return {
         'trainer': 'swift', 'swift_model_type': 'qwen3_5', 'swift_template': 'qwen3_8',
         'swift_tool_traces': True, 'model': MODEL, 'model_revision': MODEL_REVISION,
+        'min_pixels': MIN_PIXELS, 'max_pixels': MAX_PIXELS, 'enable_thinking': False,
         'seed': 17, 'max_length': CONTEXT, 'max_steps': TRAIN_STEPS,
         'per_device_train_batch_size': MICRO_BATCH, 'gradient_accumulation_steps': GLOBAL_BATCH // (gpus * MICRO_BATCH),
         'save_steps': 1, 'swift_eval_steps': EVAL_STEPS, 'gradient_checkpointing': True,
@@ -100,7 +103,7 @@ def replay_request(root, index, served_model):
         if seen != row['images']:
             raise ValueError('The rendered image sequence differs from the original record')
     return request | {'model': served_model, 'temperature': 0, 'max_tokens': 1024,
-                      'mm_processor_kwargs': {'size': {'shortest_edge': 65536, 'longest_edge': 1048576}}}
+                      'mm_processor_kwargs': {'size': {'shortest_edge': MIN_PIXELS, 'longest_edge': MAX_PIXELS}}}
 
 
 def verify_objects(root, manifests):

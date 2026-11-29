@@ -39,6 +39,10 @@ rows give 1,250 optimizer steps. The LoRA configuration uses rank 16, alpha 32,
 `q_proj` and `v_proj`, a learning rate of `0.0002`, cosine scheduling, and a 5%
 warmup. Swift saves every optimizer step, validates every 125 steps, and retains
 the latest three checkpoints plus the checkpoint with the lowest validation loss.
+The SFT Recipe receives `min_pixels=65536`, `max_pixels=1048576` and
+`enable_thinking=false`. The paired validation replay sends the same pixel
+limits to vLLM. The pinned Qwen3.8 model supplies the vision patch and merge
+geometry used to convert the bounds to image tokens.
 
 With the Hopper kernel candidate, the four-H200 production run saved the first
 five checkpoints and averaged about 97 seconds across optimizer steps 2–5.
@@ -48,7 +52,8 @@ higher-throughput single-node configuration with the same global batch.
 
 `dataset1.py --show-settings --train-profile h200-4` prints the configuration.
 Generate a Job spec with the digest of the published SFT Recipe that contains
-the Dataset 1 renderer and the Swift optional Ray import fix.
+the Dataset 1 renderer, the Swift optional Ray import fix, and the image resize
+params.
 
 ```bash
 python examples/caxworld-swift-lora/dataset1.py \
