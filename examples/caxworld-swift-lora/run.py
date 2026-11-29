@@ -12,7 +12,7 @@ from statistics import mean
 from uuid import uuid4
 
 from data import (MAX_CONTEXT, SEED, SOURCE_PIN, SOURCE_SHA, SOURCE_URI, action_score, digest,
-                  json_bytes, load_cases, messages, parse_action, training_dataset)
+                  json_bytes, load_cases, messages, native_training_dataset, parse_action, training_dataset)
 
 HERE = Path(__file__).resolve().parent
 MODEL = 'Qwen/Qwen3.8-27B'
@@ -40,7 +40,10 @@ class Cookbook:
     def __init__(self, args, cli_home):
         self.args = args
         self.out = args.output
+        self.native = args.native_train_recipe is not None
         self.refs = tomllib.loads((HERE / 'assets.toml').read_text())['assets']
+        if self.native:
+            self.refs['train'] = args.native_train_recipe
         self.env = dict(os.environ, ENVLOOP_HOME=cli_home)
         for field in ('BASE_URL', 'API_KEY', 'WORKSPACE_ID', 'PROJECT_ID'):
             key = 'ENVLOOP_' + field
@@ -55,7 +58,7 @@ class Cookbook:
                        'assets': self.refs, 'model': MODEL, 'model_revision': REVISION, 'trainer': 'swift',
                        'source': {'uri': SOURCE_URI, 'manifest_sha256': SOURCE_PIN, 'archive_sha256': SOURCE_SHA},
                        'max_cost_usd': args.max_cost_usd, 'target_gain': args.min_gain, 'training_steps': args.steps,
-                       'decoding': DECODING}
+                       'decoding': None if self.native else DECODING}
 
     def save(self):
         write_json(self.out / 'report.json', self.report)
@@ -90,7 +93,7 @@ class Cookbook:
         runner = self.cli('runner', 'get', self.refs['runner'], read=True)
         if runner['status'] != 'ready' or f"{runner['name']}@{runner['revision']}" != self.refs['runner']:
             raise RuntimeError('Pinned Bash Runner is unavailable')
-        for kind in ('train', 'inference'):
+        for kind in (('train',) if self.native else ('train', 'inference')):
             uri = 'envloop://recipes/' + self.refs[kind]
             recipe = self.cli('recipe', 'get', uri, read=True)['asset']
             if recipe['status'] != 'ready' or recipe['uri'] != uri:
@@ -107,13 +110,17 @@ class Cookbook:
         archive, = candidates
         return archive
 
-    def dataset(self, cases):
+    def dataset(self, cases=None):
         directory = self.out / 'dataset'
         source_commit = subprocess.check_output(['git', '-C', str(HERE), 'rev-parse', 'HEAD'], text=True).strip()
         dirty = subprocess.check_output(['git', '-C', str(HERE), 'status', '--porcelain', '--', 'data.py'], text=True)
         if dirty:
             raise RuntimeError('Commit data.py before publishing its derived training Dataset')
-        manifest = training_dataset(cases, directory, source_commit)
+        if self.native:
+            manifest, stats = native_training_dataset(self.source(), directory, source_commit)
+            self.report.update(stats)
+        else:
+            manifest = training_dataset(cases, directory, source_commit)
         manifest_path = write_json(directory / 'manifest.json', manifest)
         identity = manifest['dataset']
         uri = f"envloop://datasets/{identity['namespace']}/{identity['name']}@{identity['version']}"
@@ -298,13 +305,15 @@ class Cookbook:
         return dict(entry, released=True, cost_usd=prior_cost)
 
     def train(self, dataset):
+        native = self.native
         job_id = self.submit('train', 'train', inputs={'train_dataset': dataset}, repeat=1,
-                             budget={'max_cost_usd': self.args.max_cost_usd / 2},
-                             outputs={'model': 'cookbook/caxworld-qwen38-27b-swift-lora',
+                             budget={'max_cost_usd': self.args.max_cost_usd if native else self.args.max_cost_usd / 2},
+                             outputs={'model': 'cookbook/caxworld-qwen38-27b-swift-' + ('trace-lora' if native else 'lora'),
                                       'revision': self.report['run_id']},
                              params={'trainer': 'swift', 'swift_model_type': 'qwen3_5', 'swift_template': 'qwen3_8',
                                      'model': MODEL, 'model_revision': REVISION, 'seed': SEED,
-                                     'max_steps': self.args.steps, 'max_length': MAX_CONTEXT, 'lora_rank': 16,
+                                     'max_steps': self.args.steps, 'max_length': self.args.native_max_length if native else MAX_CONTEXT,
+                                     **({'swift_tool_traces': True} if native else {}), 'lora_rank': 16,
                                      'target_modules': ['q_proj', 'v_proj'], 'lora_alpha': 32,
                                      'gradient_checkpointing': True, 'lr_scheduler': 'cosine', 'warmup_ratio': 0.05,
                                      'learning_rate': 0.0002, 'timeout_seconds': TRAIN_TIMEOUT_SECONDS, 'max_retries': 0})
@@ -356,6 +365,9 @@ def main():
     parser = argparse.ArgumentParser(description='Train and evaluate a Swift LoRA on CaxWorld desktop actions')
     parser.add_argument('--env', choices=('prod', 'staging', 'local'), default='prod')
     parser.add_argument('--source', type=Path, help='Use a local copy of the pinned bundle')
+    parser.add_argument('--prepare-native', action='store_true', help='Prepare original tool traces locally')
+    parser.add_argument('--native-train-recipe', help='Run native tool-trace LoRA with a newly published immutable Recipe')
+    parser.add_argument('--native-max-length', type=int, default=65536)
     parser.add_argument('--reuse-base', type=Path, help='Reuse a released Base evaluation or complete its original Job')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--cli', default=os.environ.get('EL', 'el'))
@@ -366,30 +378,46 @@ def main():
     parser.add_argument('--max-cost-usd', type=float, default=44)
     parser.add_argument('--confirm-paid', action='store_true')
     args = parser.parse_args()
+    os.umask(0o077)
+    args.output = args.output.resolve()
+    if args.prepare_native:
+        if args.source is None or args.native_train_recipe or args.reuse_base or args.confirm_paid:
+            parser.error('--prepare-native requires only a local --source and --output')
+        source_commit = subprocess.check_output(['git', '-C', str(HERE), 'rev-parse', 'HEAD'], text=True).strip()
+        manifest, stats = native_training_dataset(args.source, args.output, source_commit)
+        write_json(args.output / 'manifest.json', manifest)
+        write_json(args.output / 'preparation.json', stats)
+        print(json.dumps(stats))
+        return 0
+    if args.native_train_recipe and (args.reuse_base or not re.fullmatch(r'envloop/train-sft@[0-9a-f]{64}', args.native_train_recipe)
+                                     or not 65536 <= args.native_max_length <= 262144):
+        parser.error('Native training needs a fixed envloop/train-sft revision and a context of 65536–262144')
     if not args.confirm_paid or not 1 <= args.max_cost_usd <= 50:
         parser.error('Confirm the paid run and set a budget from $1 to $50')
     if not 2 <= args.steps <= 1000 or not 1 <= args.eval_per_task <= 74 or not 0 < args.min_gain <= 1:
         parser.error('Choose valid training steps, evaluation count and positive gain threshold')
-    os.umask(0o077)
-    args.output = args.output.resolve()
     args.output.mkdir(parents=True)
     with tempfile.TemporaryDirectory(prefix='caxworld-envloop-') as cli_home:
         cookbook = Cookbook(args, cli_home)
         cookbook.save()
         try:
             cookbook.preflight()
-            train, heldout = load_cases(cookbook.source(), args.eval_per_task)
-            cookbook.report.update(train_rows=len(train), eval_rows=len(heldout),
-                                   eval_sha256=digest(json_bytes(heldout)))
-            cookbook.save()
-            dataset = cookbook.dataset(train)
-            base = cookbook.reuse_base(args.reuse_base, heldout) if args.reuse_base else cookbook.evaluate('base', heldout)
-            checkpoint = cookbook.train(dataset)
-            lora = cookbook.evaluate('lora', heldout, checkpoint)
-            scores = paired_scores(base, lora)
-            write_json(args.output / 'paired-scores.json', scores)
-            cookbook.report.update(scores={key: scores[key] for key in ('base', 'lora', 'delta', 'by_task')},
-                                   status='passed' if scores['delta'] >= args.min_gain else 'target_missed')
+            if args.native_train_recipe:
+                cookbook.train(cookbook.dataset())
+                cookbook.report.update(status='trained', evaluation='pending_external_benchmark')
+            else:
+                train, heldout = load_cases(cookbook.source(), args.eval_per_task)
+                cookbook.report.update(train_rows=len(train), eval_rows=len(heldout),
+                                       eval_sha256=digest(json_bytes(heldout)))
+                cookbook.save()
+                dataset = cookbook.dataset(train)
+                base = cookbook.reuse_base(args.reuse_base, heldout) if args.reuse_base else cookbook.evaluate('base', heldout)
+                checkpoint = cookbook.train(dataset)
+                lora = cookbook.evaluate('lora', heldout, checkpoint)
+                scores = paired_scores(base, lora)
+                write_json(args.output / 'paired-scores.json', scores)
+                cookbook.report.update(scores={key: scores[key] for key in ('base', 'lora', 'delta', 'by_task')},
+                                       status='passed' if scores['delta'] >= args.min_gain else 'target_missed')
         except (Exception, KeyboardInterrupt) as error:
             cookbook.report.update(status='failed', error=str(error))
             print('FAILED', error, flush=True)
@@ -401,7 +429,8 @@ def main():
                     cookbook.report.setdefault('cleanup_errors', {})[role] = str(error)
             cookbook.save()
         print('RESULT', cookbook.report['status'], flush=True)
-        return 0 if cookbook.report['status'] == 'passed' and not cookbook.report.get('cleanup_errors') else 1
+        successful_status = 'trained' if cookbook.native else 'passed'
+        return 0 if cookbook.report['status'] == successful_status and not cookbook.report.get('cleanup_errors') else 1
 
 
 if __name__ == '__main__':

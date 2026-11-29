@@ -170,15 +170,82 @@ def training_dataset(cases, target, source_commit):
                 'completion': [{'role': 'assistant', 'content': json_bytes(case['target']).decode()}],
             }
             stream.write(json_bytes(row) + b'\n')
+    return dataset_manifest(records, relative, source_commit, 'caxworld-swift-actions')
+
+
+def dataset_manifest(records, relative, source_commit, name):
     with records.open('rb') as stream:
         checksum = hashlib.file_digest(stream, 'sha256').hexdigest()
     return {
         'schema': 'envloop.dataset-records/v3',
-        'dataset': {'namespace': 'cookbook', 'name': 'caxworld-swift-actions', 'version': checksum[:24], 'type': 'record'},
+        'dataset': {'namespace': 'cookbook', 'name': name, 'version': checksum[:24], 'type': 'record'},
         'config': 'default', 'splits': {'train': relative.as_posix()}, 'format': 'jsonl',
         'files': [{'path': relative.as_posix(), 'size': records.stat().st_size, 'sha256': checksum}],
         'source': {'repository': 'https://github.com/EnvLoop/envloop-cookbook', 'commit': source_commit},
     }
+
+
+def native_training_dataset(source, target, source_commit):
+    with source.open('rb') as stream:
+        if hashlib.file_digest(stream, 'sha256').hexdigest() != SOURCE_SHA:
+            raise ValueError('Source archive SHA-256 differs from the pinned CaxWorld version')
+    with tarfile.open(source, mode='r:') as archive:
+        rows, images = read_split(archive, 'train')
+    with tarfile.open(source, mode='r:') as archive:
+        validation, validation_images = read_split(archive, 'validation')
+    if {row['meta']['task'] for row in rows} & {row['meta']['task'] for row in validation}:
+        raise ValueError('Source tasks overlap between training and validation')
+    validation_digests = {PurePosixPath(ref.split('#', 1)[1]).stem for ref in validation_images}
+    inventory = {}
+    traces = []
+    for row in rows:
+        if row['meta']['coord'] != 'norm1000':
+            raise ValueError('Expected source actions in normalized coordinates')
+        refs = []
+        messages = []
+        for message in row['prompt'] + row['completion']:
+            blocks = message['content']
+            if isinstance(blocks, list):
+                parts = []
+                for block in blocks:
+                    if block['type'] == 'text':
+                        parts.append(block['text'])
+                    elif block['type'] == 'image':
+                        refs.append(block['image'])
+                        parts.append('<image>')
+                    else:
+                        raise ValueError(f"Unsupported CaxWorld block: {block['type']}")
+                message = {**message, 'content': '\n'.join(parts)}
+            messages.append(message)
+        if refs != row['images']:
+            raise ValueError('Ordered screenshot references disagree with conversation')
+        digests = []
+        for ref in refs:
+            raw = images[ref]
+            checksum = PurePosixPath(ref.split('#', 1)[1]).stem
+            if checksum in validation_digests:
+                raise ValueError('A training screenshot appears in the source validation split')
+            if not raw.startswith(b'\x89PNG\r\n\x1a\n'):
+                raise ValueError('Expected original PNG in the CaxWorld screenshot inventory')
+            inventory[checksum] = raw
+            digests.append(checksum)
+        traces.append({'messages': messages, 'tools': row['tools'], 'images': digests})
+    relative = Path('train/records.jsonl')
+    records = target / 'files' / relative
+    records.parent.mkdir(parents=True, exist_ok=True)
+    with records.open('xb') as stream:
+        entries = ({'png_sha256': key, 'png_base64': base64.b64encode(raw).decode('ascii')}
+                   for key, raw in sorted(inventory.items()))
+        for group in (entries, traces):
+            for entry in group:
+                line = json_bytes(entry)
+                if len(line) > 1024 * 1024:
+                    raise ValueError('A trace or PNG exceeds the Dataset JSONL row limit')
+                stream.write(line + b'\n')
+    stats = {'train_rows': len(traces), 'unique_pngs': len(inventory),
+             'screenshot_references': sum(len(trace['images']) for trace in traces),
+             'source_max_tokens': max(row['meta']['total_tokens'] for row in rows)}
+    return dataset_manifest(records, relative, source_commit, 'caxworld-swift-tool-traces'), stats
 
 
 def action_score(prediction, target, width, height):
