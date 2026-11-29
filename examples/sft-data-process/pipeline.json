@@ -1,0 +1,13 @@
+{
+  "filters": [
+    "envloop/validate-format",
+    "envloop/validate-tool-calls",
+    "envloop/validate-completeness"
+  ],
+  "processors": [
+    "envloop/to-messages",
+    "envloop/keep-message-tags",
+    "envloop/fill-thinking"
+  ],
+  "on_init_error": "fail"
+}

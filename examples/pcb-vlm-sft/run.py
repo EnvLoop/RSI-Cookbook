@@ -189,6 +189,7 @@ class Smoke:
         self.report: dict[str, Any] = {'status': 'running', 'env': args.env, 'scope': self.owner,
             'base_url': base_url, 'run_id': self.run_id, 'model': self.model, 'pcb_source': PCB_SOURCE,
             'model_revision': self.model_revision, 'pcb_revision': PCB_REVISION,
+            'trainer': args.trainer, 'max_steps': args.max_steps,
             'driver_revision': git(ROOT, 'rev-parse', 'HEAD').decode().strip(),
             'jobs': self.jobs, 'commands': [], 'assets': {}, 'max_cost_usd': args.max_cost_usd}
         self.last_cost_check = 0.0
@@ -240,7 +241,7 @@ class Smoke:
             raise RuntimeError(f'The pinned Bash Runner is not public: {runner}')
         assets = self.report['assets']
         assets['runner'] = runner.removeprefix('envloop://runners/')
-        for role in ('train', 'inference'):
+        for role in (('train',) if self.args.train_only else ('train', 'inference')):
             uri = refs.get(role)
             if not isinstance(uri, str) or not re.fullmatch(r'envloop://recipes/[^@\s]+@[0-9a-f]{64}', uri):
                 raise ValueError(f'assets.{role} must pin a published Recipe digest')
@@ -248,9 +249,11 @@ class Smoke:
             if (asset['status'] != 'ready' or asset['uri'] != uri
                     or asset['manifest_sha256'] != uri.rsplit('@', 1)[1]):
                 raise RuntimeError(f'The pinned {role} Recipe is not ready: {uri}')
-            if self.args.env == 'prod' and asset.get('visibility') != 'public':
-                raise RuntimeError(f'The pinned {role} Recipe is not public: {uri}')
+            if self.args.env == 'prod' and asset.get('visibility') != 'public' and asset.get('owner') != self.owner:
+                raise RuntimeError(f'The pinned {role} Recipe is neither public nor owned by this project: {uri}')
             assets[role] = {key: asset[key] for key in ('uri', 'manifest_sha256')}
+        if self.args.trainer and not assets['train']['uri'].startswith('envloop://recipes/envloop/train-sft@'):
+            raise ValueError('--trainer requires a pinned envloop/train-sft Recipe')
         if 'dataset' in refs or 'dataset_sha256' in refs or self.args.env == 'prod':
             uri = refs.get('dataset')
             checksum = refs.get('dataset_sha256')
@@ -306,6 +309,8 @@ class Smoke:
 
     def submit(self, role: str, kind: str, **fields: Any) -> str:
         self.spend(force=True)
+        if self.args.image:
+            fields.setdefault('params', {})['image'] = self.args.image
         assets = self.report['assets']
         spec = {'schema': 'envloop.job/v2', 'type': kind, 'name': 'pcb-vlm-' + role,
                 'runner': assets['runner'], 'recipe': assets[kind]['uri'].removeprefix('envloop://recipes/'),
@@ -320,6 +325,8 @@ class Smoke:
             raise RuntimeError('Expected a digest-pinned one-GPU Job')
         if self.report.setdefault('gpu_image', image) != image:
             raise RuntimeError('The training and inference images differ')
+        if kind == 'train' and self.args.trainer and frozen['params'].get('trainer') != self.args.trainer:
+            raise RuntimeError('The resolved Job selected a different trainer')
         revision_key = 'revision' if kind == 'inference' else 'model_revision'
         if (frozen['params']['model'], frozen['params'][revision_key]) != (self.model, self.model_revision):
             raise RuntimeError(f'The resolved {kind} Recipe does not match the selected model revision')
@@ -509,11 +516,20 @@ class Smoke:
         return answers
 
     def train(self, dataset: dict[str, Any]) -> dict[str, Any]:
-        budget = {} if self.args.max_cost_usd is None else {'budget': {'max_cost_usd': self.args.max_cost_usd / 2}}
+        budget = {} if self.args.max_cost_usd is None else {'budget': {
+            'max_cost_usd': self.args.max_cost_usd if self.args.train_only else self.args.max_cost_usd / 2}}
+        params = {'model': self.model, 'model_revision': self.model_revision, 'target_modules': ['q_proj', 'v_proj'],
+                  'max_steps': self.args.max_steps, 'max_length': 2048, 'lora_rank': 16, 'learning_rate': 0.0002,
+                  'timeout_seconds': 3600, 'max_retries': 0}
+        if self.report['assets']['train']['uri'].startswith('envloop://recipes/envloop/train-sft@'):
+            params.update(trainer=self.args.trainer or 'trl', lora_alpha=16,
+                          gradient_checkpointing=True, lr_scheduler='constant')
+            if params['trainer'] == 'swift':
+                params.update(swift_model_type='qwen3_5', swift_template='qwen3_5')
+        else:
+            params['stop_on_loss_decrease'] = False
         job_id = self.submit('train', 'train', inputs={'train_dataset': dataset},
-            params={'model': self.model, 'model_revision': self.model_revision, 'target_modules': ['q_proj', 'v_proj'],
-                    'max_steps': 120, 'max_length': 2048, 'lora_rank': 16, 'learning_rate': 0.0002,
-                    'stop_on_loss_decrease': False, 'timeout_seconds': 3600, 'max_retries': 0},
+            params=params,
             repeat=1, outputs={'model': 'smoke/' + self.checkpoint_name, 'revision': self.run_id}, **budget)
         self.wait('train', 4500)
         self.release('train')
@@ -533,11 +549,25 @@ class Smoke:
         if len(trials) != 1 or producer['trial_id'] != trials[0]['trial_id']:
             raise RuntimeError('Checkpoint producer does not match the current Trial')
         self.cli('trial', 'artifact', 'download', trials[0]['trial_id'], '--output', str(self.output / 'train-artifacts'), timeout=330)
-        loss_path, = (self.output / 'train-artifacts').rglob('loss.jsonl')
-        loss = [json.loads(line) for line in loss_path.read_text().splitlines()]
-        if ([row['step'] for row in loss] != list(range(1, 121))
+        artifacts = self.output / 'train-artifacts'
+        native = list(artifacts.rglob('native-metrics.jsonl'))
+        if 'trainer' in params:
+            metrics_path, = native
+            loss = [dict(step=row['step'], loss=row['data']['loss'])
+                    for row in map(json.loads, metrics_path.read_text().splitlines())]
+            loss.sort(key=lambda row: row['step'])
+            completion_path, = artifacts.rglob('completion.json')
+            completion = json.loads(completion_path.read_text())
+            engine = params['trainer']
+            if not completion.get(engine + '_version') or completion.get('step') != self.args.max_steps:
+                raise RuntimeError('The training receipt does not prove the requested engine and step')
+            self.report['trainer_version'] = completion[engine + '_version']
+        else:
+            loss_path, = artifacts.rglob('loss.jsonl')
+            loss = [json.loads(line) for line in loss_path.read_text().splitlines()]
+        if ([row['step'] for row in loss] != list(range(1, self.args.max_steps + 1))
                 or not all(math.isfinite(row['loss']) for row in loss)):
-            raise RuntimeError('Expected 120 finite step losses')
+            raise RuntimeError(f'Expected {self.args.max_steps} finite step losses')
         self.report['assets']['checkpoint'] = asset
         self.report['training'] = {'steps': len(loss), 'first_loss': loss[0]['loss'], 'last_loss': loss[-1]['loss']}
         self.save()
@@ -545,6 +575,10 @@ class Smoke:
 
     def run(self, questions: list[Question]) -> None:
         self.preflight()
+        if self.args.train_only:
+            self.train(self.prepare(questions))
+            self.spend(force=True)
+            return
         base = self.recover_baseline(questions) if self.args.baseline_dir else self.evaluate('base', questions)
         self.report['base_scores'] = score_run(base)
         self.save()
@@ -573,6 +607,10 @@ def main() -> int:
     parser.add_argument('--env', choices=('local', 'staging', 'prod'), default='staging')
     parser.add_argument('--base-url')
     parser.add_argument('--model', choices=MODELS, default='qwen38-27b')
+    parser.add_argument('--trainer', choices=('trl', 'swift'))
+    parser.add_argument('--image', help='Digest-pinned unified training and inference image')
+    parser.add_argument('--max-steps', type=int, default=120)
+    parser.add_argument('--train-only', action='store_true', help='Check training, the published adapter and GPU release')
     parser.add_argument('--config', type=Path, default=Path(__file__).with_name('assets.toml'))
     parser.add_argument('--pcb-source', type=Path, default=ROOT / 'outputs/PCB-Bench')
     parser.add_argument('--cli', default=os.environ.get('EL', 'el'))
@@ -585,6 +623,10 @@ def main() -> int:
     parser.add_argument('--plan', action='store_true')
     parser.add_argument('--check', action='store_true', help='Check API access and asset versions without submitting Jobs')
     args = parser.parse_args()
+    if args.max_steps < 1 or (args.train_only and args.baseline_dir):
+        parser.error('Use positive --max-steps and reserve --baseline-dir for full evaluation')
+    if args.image and not re.fullmatch(r'[^@\s]+@sha256:[0-9a-f]{64}', args.image):
+        parser.error('--image must be pinned by SHA-256 digest')
     if not (args.plan or args.check or args.confirm_paid):
         parser.error('GPU smoke requires --confirm-paid')
     if args.max_cost_usd is None:
