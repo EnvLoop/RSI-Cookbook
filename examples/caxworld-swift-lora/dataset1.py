@@ -8,8 +8,10 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 from contextlib import ExitStack
+from datetime import datetime, timezone
 from itertools import islice
 from pathlib import Path
 
@@ -29,6 +31,9 @@ MICRO_BATCH = 1
 GLOBAL_BATCH = 32
 TRAIN_PROFILES = {'h200-4': ('H200', 4), 'h200-8': ('H200', 8), 'h100-8': ('H100', 8)}
 DEFAULT_TRAIN_PROFILE = 'h200-4'
+GPU_PREFERENCE = ('h200-8', 'h100-8', 'h200-4')
+MIN_VRAM_MIB = {'H200': 130 * 1024, 'H100': 79 * 1024}
+INVENTORY_MAX_AGE_SECONDS = 120
 TRAIN_EPOCHS = 2
 TRAIN_STEPS = TRAIN_EPOCHS * SPLITS['train'][0] // GLOBAL_BATCH
 EVAL_STEPS = TRAIN_STEPS // 10
@@ -39,6 +44,23 @@ RUNNER = 'envloop/bash@bbffa52d07d411d5872a37bf3e5d77518fbe18a5'
 
 def private_file(filename, flags):
     return os.open(filename, flags, mode=0o600)
+
+
+def select_train_profile(inventory, now, requested=None):
+    observed = datetime.fromisoformat(inventory['observed_at'])
+    if observed.tzinfo is None or not -5 <= (now - observed).total_seconds() <= INVENTORY_MAX_AGE_SECONDS:
+        raise ValueError('GPU inventory must have been checked within the last 120 seconds')
+    candidates = GPU_PREFERENCE if requested is None else (requested,)
+    for profile in candidates:
+        gpu_type, gpus = TRAIN_PROFILES[profile]
+        if any(
+            row['gpu_type'] == gpu_type and row['gpus'] == gpus and row['offers'] > 0
+            and isinstance(row['min_vram_mib'], (int, float))
+            and row['min_vram_mib'] >= MIN_VRAM_MIB[gpu_type]
+            for row in inventory['shapes']
+        ):
+            return profile
+    raise ValueError('No live single-node GPU offer meets a supported training profile')
 
 
 def training_parameters(gpus, model_download_transport='auto'):
@@ -274,7 +296,8 @@ def main():
     parser.add_argument('--package-r2-snapshot', type=Path)
     parser.add_argument('--show-settings', action='store_true')
     parser.add_argument('--train-recipe')
-    parser.add_argument('--train-profile', choices=TRAIN_PROFILES, default=DEFAULT_TRAIN_PROFILE)
+    parser.add_argument('--train-profile', choices=TRAIN_PROFILES)
+    parser.add_argument('--gpu-inventory', type=Path, help='Fresh single-node offers from gpu_inventory.py')
     parser.add_argument('--model-download-transport', choices=('auto', 'http'), default='auto')
     parser.add_argument('--revision')
     parser.add_argument('--render-request', type=Path)
@@ -286,7 +309,16 @@ def main():
     if args.train_recipe:
         if not args.revision:
             parser.error('--train-recipe requires a unique --revision')
-        spec = training_spec(args.train_recipe, args.revision, args.train_profile, args.model_download_transport)
+        if args.gpu_inventory is None:
+            parser.error('--train-recipe requires a fresh --gpu-inventory')
+        try:
+            inventory = json.loads(args.gpu_inventory.read_text(encoding='utf-8'))
+            profile = select_train_profile(inventory, datetime.now(timezone.utc), args.train_profile)
+            provider, observed_at = inventory['provider'], inventory['observed_at']
+        except (OSError, KeyError, TypeError, ValueError) as error:
+            parser.error(str(error))
+        print(f'Selected {profile} from {provider} offers observed at {observed_at}', file=sys.stderr)
+        spec = training_spec(args.train_recipe, args.revision, profile, args.model_download_transport)
         print(json.dumps({'spec': spec}, indent=2))
         return
     if args.render_request:
@@ -299,7 +331,7 @@ def main():
     if args.show_settings:
         if args.directory or args.manifest or args.package_r2_snapshot:
             parser.error('--show-settings is an independent read-only operation')
-        gpu_type, gpus = TRAIN_PROFILES[args.train_profile]
+        gpu_type, gpus = TRAIN_PROFILES[args.train_profile or DEFAULT_TRAIN_PROFILE]
         settings = {'train': {'resources': {'gpu_type': gpu_type, 'gpus': gpus},
                               'params': training_parameters(gpus, args.model_download_transport)},
                     'inference': {'params': {'max_model_len': CONTEXT},

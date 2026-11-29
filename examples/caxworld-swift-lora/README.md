@@ -38,7 +38,9 @@ and supervises the final assistant completion. Two epochs over 20,000 training
 rows give 1,250 optimizer steps. The LoRA configuration uses rank 16, alpha 32,
 `q_proj` and `v_proj`, a learning rate of `0.0002`, cosine scheduling, and a 5%
 warmup. Swift saves every optimizer step, validates every 125 steps, and retains
-the latest three checkpoints plus the checkpoint with the lowest validation loss.
+the latest three checkpoints plus the checkpoint with the lowest validation loss
+locally. Use a Recipe revision that publishes each optimizer step as a durable
+Checkpoint before allowing Swift to continue.
 The SFT Recipe receives `min_pixels=65536`, `max_pixels=1048576` and
 `enable_thinking=false`. The paired validation replay sends the same pixel
 limits to vLLM. The pinned Qwen3.8 model supplies the vision patch and merge
@@ -51,16 +53,30 @@ per step before accounting for startup and evaluation. Use `h200-8` to test a
 higher-throughput single-node configuration with the same global batch.
 
 `dataset1.py --show-settings --train-profile h200-4` prints the configuration.
-Generate a Job spec with the digest of the published SFT Recipe that contains
-the Dataset 1 renderer, the Swift optional Ray import fix, and the image resize
-and model download settings. `--model-download-transport http` selects the
-official Hugging Face HTTP transfer for the pinned model. `auto` is the default.
+Before each submission, run `gpu_inventory.py` with the environment's SkyPilot
+server Python and the active Train policy. The script reads live Vast offers
+and emits JSON with an observation timestamp. Supply `min_cuda`,
+`min_reliability`, `gpu_types`, optional `region`, and the total hourly
+procurement `caps` keyed by `H200:8`, `H100:8`, and `H200:4` for enabled cards.
+Keep the resulting inventory with the Job for troubleshooting.
+
+Spec generation requires an inventory taken within the last two minutes. The
+default order is 8×H200, 8×H100, then 4×H200. Eligible offers report at least
+130 GiB per H200 or 79 GiB per H100 on one node. The profile sets gradient
+accumulation to keep the global batch at 32. The 4×H200 profile has run at
+32k context and is suitable for checking the checkpoint path. Its measured
+throughput puts two full epochs at risk of exceeding the 24-hour limit.
+`--train-profile` checks only the requested shape against the same inventory.
+Submit immediately after generating the spec because inventory can change.
+`--model-download-transport http` selects Hugging Face HTTP transfer for the
+pinned model. `auto` is the default.
 
 ```bash
 python examples/caxworld-swift-lora/dataset1.py \
-  --train-profile h200-8 --model-download-transport http \
+  --gpu-inventory /private/path/inventory.json --model-download-transport http \
   --train-recipe 'envloop/train-sft@<digest>' \
-  --revision '<run-id>'
+  --revision '<run-id>' > /private/path/train.json
+el job submit --type train --spec /private/path/train.json
 ```
 
 Serve the selected adapter using vLLM at 32768 tokens with the model's
