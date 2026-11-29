@@ -127,7 +127,7 @@ versions published in that project. Each run uses a temporary private CLI home.
 ### Qwen3.5-4B
 
 Set `assets.train` to your project's pinned `envloop/train-sft` Recipe and
-`assets.inference` to its pinned `envloop/qwen35-4b-vlm` Recipe. The cookbook
+`assets.inference` to its pinned `envloop/qwen35-4b-vllm` Recipe. The cookbook
 supplies the selected model, its full revision, and LoRA targets to the shared
 training Recipe. The 4B run uses the same PCB-Bench board split, rank-16 LoRA,
 120 training steps and held-out F1 threshold as the 27B run.
