@@ -18,6 +18,7 @@ SPLITS = {'train': (20000, 6875), 'validation': (765, 765)}
 CONTEXT = 32768
 MIN_PIXELS = 65536
 MAX_PIXELS = 1048576
+IMAGE_PROCESSOR_KWARGS = {'size': {'shortest_edge': MIN_PIXELS, 'longest_edge': MAX_PIXELS}}
 IMAGE_NAME = re.compile(r'images/(shard-[0-9]{5}\.tar)#([a-f0-9]{64})\.png')
 SHARDS = tuple(f'shard-{index:05}.tar' for index in range(12))
 R2_SPLITS = {'train': (529463179, 'd87efc67685243e74d084d9d9ff4d439-64'),
@@ -103,7 +104,7 @@ def replay_request(root, index, served_model):
         if seen != row['images']:
             raise ValueError('The rendered image sequence differs from the original record')
     return request | {'model': served_model, 'temperature': 0, 'max_tokens': 1024,
-                      'mm_processor_kwargs': {'size': {'shortest_edge': MIN_PIXELS, 'longest_edge': MAX_PIXELS}}}
+                      'mm_processor_kwargs': IMAGE_PROCESSOR_KWARGS}
 
 
 def verify_objects(root, manifests):
@@ -299,6 +300,7 @@ def main():
         settings = {'train': {'resources': {'gpu_type': gpu_type, 'gpus': gpus},
                               'params': training_parameters(gpus)},
                     'inference': {'params': {'max_model_len': CONTEXT},
+                                  'mm_processor_kwargs': IMAGE_PROCESSOR_KWARGS,
                                   'chat_template_kwargs': {'enable_thinking': False}}}
         print(json.dumps(settings, indent=2))
         return

@@ -10,6 +10,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from dataset1 import IMAGE_PROCESSOR_KWARGS
+
 
 def point_from_message(message):
     calls = message.get('tool_calls') or []
@@ -118,7 +120,8 @@ def main():
                       + sample['instruction'])
             payload = {'messages': [{'role': 'user', 'content': [
                 {'type': 'image_url', 'image_url': {'url': url}}, {'type': 'text', 'text': prompt},
-            ]}], 'temperature': 0, 'max_tokens': 128, 'chat_template_kwargs': {'enable_thinking': False}}
+            ]}], 'temperature': 0, 'max_tokens': 128, 'chat_template_kwargs': {'enable_thinking': False},
+                       'mm_processor_kwargs': IMAGE_PROCESSOR_KWARGS}
             row = {'id': sample['id'], 'image_sha256': hashlib.sha256(screenshot).hexdigest()}
             for role, job_id, model in (('base', args.base_job, args.base_model), ('lora', args.lora_job, args.lora_model)):
                 point = chat(os.environ.get('EL', 'el'), job_id, request, payload | {'model': model})
