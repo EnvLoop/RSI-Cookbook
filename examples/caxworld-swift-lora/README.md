@@ -21,16 +21,34 @@ files retain their original bytes. The second asset carries reversible chunks
 of the original image tar files. Snapshot upload verifies the R2 ETags and
 image manifest. Training requires the producer's SHA-256 for both JSONL files.
 
-`dataset1.py --show-settings` prints the Dataset 1 training and serving
-parameters. Training uses one node and a 32768-token context. The default
-`--train-profile h200-4` uses four H200 GPUs and eight gradient accumulation
-steps. `--train-profile h100-8` uses eight H100 GPUs and four accumulation
-steps. Both use microbatch size 1 and global batch size 32 for 1250 optimizer
-steps over two epochs. Save every step,
-validate every 125 steps, and retain the latest three checkpoints and the
-checkpoint with the lowest validation loss. Generate the Job spec with
-`dataset1.py --train-recipe envloop/train-sft@<digest> --revision <run-id>`.
-Use the digest of the published Recipe that includes the Dataset 1 renderer.
+### Training profiles
+
+| Setting | `h100-8` | `h200-4` (default) |
+| --- | --- | --- |
+| GPUs on one node | 8 × H100 | 4 × H200 |
+| Swift FSDP2 ranks | 8 | 4 |
+| Per-rank microbatch | 1 | 1 |
+| Gradient accumulation steps | 4 | 8 |
+| Global batch size | 32 | 32 |
+
+Each profile uses BF16 with FSDP2 full sharding and activation checkpointing.
+The 32,768-token context covers the original Dataset 1 training and validation
+splits. The Qwen3.8 template masks the prompt, tool results, and prior turns
+and supervises the final assistant completion. Two epochs over 20,000 training
+rows give 1,250 optimizer steps. The LoRA configuration uses rank 16, alpha 32,
+`q_proj` and `v_proj`, a learning rate of `0.0002`, cosine scheduling, and a 5%
+warmup. Swift saves every optimizer step, validates every 125 steps, and retains
+the latest three checkpoints plus the checkpoint with the lowest validation loss.
+
+`dataset1.py --show-settings --train-profile h200-4` prints the configuration.
+Generate a Job spec with the digest of the published SFT Recipe that contains
+the Dataset 1 renderer and the Swift optional Ray import fix.
+
+```bash
+python examples/caxworld-swift-lora/dataset1.py \
+  --train-profile h200-4 --train-recipe 'envloop/train-sft@<digest>' \
+  --revision '<run-id>'
+```
 
 Serve the selected adapter using vLLM at 32768 tokens with the model's
 `chat_template.jinja` and OpenAI chat template content format. Set the
