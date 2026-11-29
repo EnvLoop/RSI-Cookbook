@@ -97,7 +97,7 @@ Tool-bearing records require a downstream consumer that supports tool messages.
 ## Judge assistant thinking with Qwen3.8-27B
 
 Use a published revision that contains `envloop/llm-judge`. Set
-`INFERENCE_RECIPE` to the ready `envloop/qwen38-27b-vlm@MANIFEST_SHA256` in
+`INFERENCE_RECIPE` to the ready `envloop/qwen38-27b-vllm@MANIFEST_SHA256` in
 your target environment. Use a fresh `VERSION`. The Bash Runner revision must
 grant Trial `data = "write"` and `inference = "invoke"` permissions. The Judge
 uses that Trial credential and the Inference Job's relative API address.
