@@ -23,13 +23,13 @@ image manifest. Training requires the producer's SHA-256 for both JSONL files.
 
 ### Training profiles
 
-| Setting | `h100-8` | `h200-4` (default) |
-| --- | --- | --- |
-| GPUs on one node | 8 × H100 | 4 × H200 |
-| Swift FSDP2 ranks | 8 | 4 |
-| Per-rank microbatch | 1 | 1 |
-| Gradient accumulation steps | 4 | 8 |
-| Global batch size | 32 | 32 |
+| Setting | `h100-8` | `h200-4` (default) | `h200-8` |
+| --- | --- | --- | --- |
+| GPUs on one node | 8 × H100 | 4 × H200 | 8 × H200 |
+| Swift FSDP2 ranks | 8 | 4 | 8 |
+| Per-rank microbatch | 1 | 1 | 1 |
+| Gradient accumulation steps | 4 | 8 | 4 |
+| Global batch size | 32 | 32 | 32 |
 
 Each profile uses BF16 with FSDP2 full sharding and activation checkpointing.
 The 32,768-token context covers the original Dataset 1 training and validation
@@ -39,6 +39,12 @@ rows give 1,250 optimizer steps. The LoRA configuration uses rank 16, alpha 32,
 `q_proj` and `v_proj`, a learning rate of `0.0002`, cosine scheduling, and a 5%
 warmup. Swift saves every optimizer step, validates every 125 steps, and retains
 the latest three checkpoints plus the checkpoint with the lowest validation loss.
+
+With the Hopper kernel candidate, the four-H200 production run saved the first
+five checkpoints and averaged about 97 seconds across optimizer steps 2–5.
+Completing 1,250 steps in the 24-hour Train Job limit requires under 69.12 seconds
+per step before accounting for startup and evaluation. Use `h200-8` to test a
+higher-throughput single-node configuration with the same global batch.
 
 `dataset1.py --show-settings --train-profile h200-4` prints the configuration.
 Generate a Job spec with the digest of the published SFT Recipe that contains
