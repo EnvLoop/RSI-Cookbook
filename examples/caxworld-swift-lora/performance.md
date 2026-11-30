@@ -61,10 +61,86 @@ longer sequences before a full training run.
 ## Ten-Step Run Notes
 
 The first attempts for A, C, D and E stopped during scheduling with
-`TRAIN_RUNNER_RENTAL_BLOCKED`. The platform confirmed resource release for
-each attempt. The original B trial started on 4 × H200. A and D were
-resubmitted after refreshing GPU inventory. Scheduling failures are excluded
-from the training timing comparison and recorded as separate attempts.
+`TRAIN_RUNNER_RENTAL_BLOCKED`. The original B attempt reached the optimizer
+then ended with `TRAIN_RUNNER_RESULT_INCOMPLETE` before its first checkpoint.
+The first A retry ended with that same error during model resolution.
+Other retries with the original 8-GPU shape failed during scheduling.
+Two 4-GPU attempts were cancelled while the provider still reported a stopped
+target state and the platform showed the instance launching. These attempts
+are tracked separately from the ten-step timings.
+
+The GPU inventory supported 2 × H200 as an alternative. The follow-up runs
+use these settings and retain the global batch of 32.
+
+| Run | Single-node allocation | Microbatch per GPU | Accumulation | Download | Matched comparison |
+| --- | --- | ---: | ---: | --- | --- |
+| A | 2 × H200 NVL | 1 | 16 | HTTP | Baseline |
+| B | 4 × H200 | 1 | 8 | HTTP | B vs A estimates the impact of the allocation change |
+| C | 8 × H200 | 1 | 4 | HTTP | C vs B tests scaling beyond four cards |
+| D | 4 × H200 NVL | 2 | 4 | HTTP | D vs B estimates the impact of microbatch size on different H200 variants |
+| E | 2 × H200 | 1 | 16 | Auto | E vs A estimates the impact of automatic model transport |
+
+The provider identified B as `H200` and A and D as `H200 NVL`.
+GPU variants and node networks can affect runtime across these allocations.
+Before C was switched back to eight GPUs, the 2 × H200 NVL microbatch-2
+attempt ran out of CUDA memory. Rank 1 requested 27.65 GiB with 20.19 GiB
+free. The Trial produced no checkpoint and released its resources. Keep
+microbatch 1 on that shape for this data and context.
+
+### Results
+
+Each of the five completed Jobs published durable checkpoints 1–10. Platform
+readback returned a manifest digest and a positive size for each of the 50
+checkpoints. The platform confirmed resource release for all five Jobs. The
+checkpoint intervals use the eight consecutive pairs ending
+at steps 3–10. Optimizer time and estimated TFLOPS use the available Trackio
+points within the same window. The model resolution column includes setup up
+to the first optimizer step. Allocation, image startup, and the first step
+also contribute to submission-to-checkpoint time.
+
+| Run | Submit → checkpoint 1 | Submit → checkpoint 10 | Model resolution → optimizer | Checkpoint interval median / p90 (s) | Optimizer median (s) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 32:29 | 60:23 | 9:28 | 185 / 209 | 96.3 (4 samples) |
+| B | 21:12 | 38:51 | 12:38 | 112.5 / 144 | 49.0 (7 samples) |
+| C | 16:57 | 33:00 | 9:10 | 106 / 121 | 48.8 (8 samples) |
+| D | 12:47 | 33:26 | 2:14 | 136 / 151 | 95.1 (5 samples) |
+| E | 27:19 | 56:38 | 5:32 | 191 / 230 | 95.6 (7 samples) |
+
+| Run | Sampled GPU activity mean / slowest device (%) | Peak VRAM / capacity (GiB) | Estimated TFLOPS median |
+| --- | ---: | ---: | ---: |
+| A | 73.9 / 55.0 | 83.1 / 140.4 | 637 (6 samples) |
+| B | 83.7 / 52.7 | 65.3 / 140.4 | 1,287 (8 samples) |
+| C | 92.6 / 43.0 | 60.7 / 140.4 | 1,320 (8 samples) |
+| D | 88.7 / 71.4 | 139.6 / 140.4 | 810 (4 samples) |
+| E | 73.2 / 49.4 | 83.2 / 140.4 | 653 (6 samples) |
+
+SM utilization was available for both GPUs in A and E and one GPU in D.
+The sampled monitor series did not report NVLink or PCIe throughput. GPU
+activity and estimated TFLOPS alone cannot identify the communication or
+checkpoint share of a step.
+
+- **GPU count.** Four GPUs at microbatch 1 reduced the median checkpoint
+  interval from 185 s to 112.5 s. Eight reduced it to 106 s, a further 5.8%,
+  while sampled optimizer time stayed near 49 s. The platform measured 2.59
+  GPU-hours for B and 4.42 GPU-hours for C. Use four GPUs when optimizing
+  GPU-hours at the tested checkpoint cadence.
+- **Microbatch.** D reached checkpoint 10 sooner than B because its startup
+  was faster. Across steps 3–10, its checkpoint interval was 21% longer and
+  its peak VRAM was 99.4% of capacity. Keep microbatch 1 for sustained 32k
+  training. The H200/NVL difference limits isolation of the microbatch effect.
+- **Transport.** With two GPUs and microbatch 1, `auto` reduced model
+  resolution and initialization by 3 min 56 s compared with HTTP. The median
+  checkpoint interval went from 185 s to 191 s. Host and cache conditions
+  affect the startup result. The comparison identifies the transport setting
+  requested by the Job.
+- **Full-run target.** The 106 s median from the fastest completed run
+  projects to 36.8 hours for 1,250 steps before startup and validation. Profile
+  time outside the optimizer on the same host and record data loading,
+  synchronization, and checkpoint save, upload, and registration separately.
+  Retain per-step durable publication in the next comparison.
+
+These five runs measured training performance. A separate vLLM evaluation
+is needed to measure changes in held-out multimodal task success.
 
 ## Earlier 1,250-Step Run
 
