@@ -21,7 +21,8 @@ your project's platform rsi-agent. Both use the same public `el` CLI.
   publish a multimodal training Dataset, run Qwen3.8-27B LoRA SFT, verify the
   worker Checkpoint, and compare base and adapter inference on staging or local.
 - [Swift text LoRA SFT](examples/swift-sft/README.md) publishes a synthetic Dataset,
-  runs a single-GPU Swift Recipe, and verifies the adapter and GPU release.
+  runs Qwen3.5-0.8B on one GPU through unified SFT with the Swift trainer, and
+  verifies the adapter and GPU release.
 - [MMDU-45k multi-image SFT](examples/mmdu45k-vlm-sft/README.md) uses
   Qwen3.8-27B and compares Base and LoRA on the same held-out long dialogues.
 - [CaxWorld Swift LoRA](examples/caxworld-swift-lora/README.md) trains Qwen3.8-27B
