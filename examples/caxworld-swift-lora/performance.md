@@ -10,6 +10,11 @@ run predates the shared resource metrics and provides a planning estimate. A
 controlled GPU-count comparison requires a fresh 4 × H200 run with the same
 Recipe and image as the 8-GPU run. [Historical profile and observation](README.md#training-profiles)
 
+A separate eight-step 4 × H200 run with the earlier live-publish Recipe had a
+median of about 214 s between the first seven `checkpoint_published` events.
+That interval includes compute, saving, and publication. The duration makes
+checkpoint delivery a priority in the 8-GPU run alongside compute throughput.
+
 ## Target
 
 Fit 1,250 optimizer steps in a 24-hour Job while preserving the training data,
@@ -65,7 +70,9 @@ exports with the project’s private run evidence.
    hardware exposes them. Report the slowest rank alongside the average.
 3. Calculate GPU-hours per completed step and projected end-to-end wall time.
    Use checkpoint publish durations and communication counters to explain any
-   gap between compute throughput and delivered checkpoints.
+   gap between compute throughput and delivered checkpoints. If publication
+   dominates, measure save, upload, and registration separately. Compare any
+   publication optimization at the same one-checkpoint-per-step cadence.
 4. Evaluate selected checkpoints and the base model through vLLM with the
    matched multimodal processor settings. Report held-out task success on
    OSUniverse and VisualWebArena before claiming a quality improvement.
