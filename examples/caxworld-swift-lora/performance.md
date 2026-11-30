@@ -38,7 +38,7 @@ topology, per-rank VRAM capacity, and transport for each run.
 | --- | --- | --- | --- |
 | Historical reference | 4 × H200, microbatch 1, accumulation 8 | Approximate wall time with the previous Recipe | About 97 s/step over steps 2–5 |
 | GPU count control | 4 × H200, microbatch 1, accumulation 8 | Establish the same-version baseline | Planned |
-| GPU count variant | 8 × H200, microbatch 1, accumulation 4 | Does doubling the ranks reduce time to publish each step enough to fit 24 hours? | Submitted |
+| GPU count variant | 8 × H200, microbatch 1, accumulation 4 | Does doubling the ranks reduce time to publish each step enough to fit 24 hours? | First four checkpoints measured |
 | Microbatch variant | 8 × H200, microbatch 2, accumulation 2 | Does a larger per-rank batch increase throughput with enough peak VRAM headroom? | Planned after measuring the microbatch-1 run |
 | Model download variant | Same GPU shape, explicit HTTP versus automatic transport | Does transport cut cold-start wall time? | Planned with comparable cache and network conditions |
 
@@ -56,10 +56,29 @@ accumulation 4. Live inventory showed four eligible 8 × H200 offers, six
 4 × H200 offers, and zero 8 × H100 offers at submission. The run uses the
 metrics-enabled SFT Recipe and the previously exercised Hopper image. It starts
 from the pinned base model because the target project had no accessible
-Checkpoint. The Trial reached the running state about 9 min 50 s after
-submission. Model preparation was still in progress at the first follow-up.
-Save the submitted spec, inventory timestamp, Job and Trial IDs, and metric
-exports with the project’s private run evidence.
+Checkpoint. The Trial reached the running state 9 min 50 s after submission,
+then took another 9 min 29 s to reach the optimizer. The first checkpoint was
+visible in the platform after 22 min 8 s. Save the submitted spec, inventory
+timestamp, Job and Trial IDs, and metric exports with the project’s private
+run evidence.
+
+| Step | Optimizer step (s) | Interval between published checkpoints (s) | Estimated training TFLOPS |
+| --- | ---: | ---: | ---: |
+| 1 | 135.8 | Startup | 462 |
+| 2 | 59.1 | 88 | 1,100 |
+| 3 | 44.2 | 72 | 1,358 |
+| 4 | 66.1 | 95 | 997 |
+
+All four checkpoints were durable. Steps 2–4 had a median optimizer time of
+59.1 s and a median checkpoint interval of 88 s. At that checkpoint rate,
+1,250 steps would take about 30.6 hours before startup and validation. The
+sample covers three intervals. More steps are needed to estimate steady-state
+throughput and measure what fraction of the interval publication occupies.
+
+The highest sampled per-device VRAM was 60.7 of 140.4 GiB (43.2%). The
+platform returned per-device GPU utilization and VRAM series. SM activity and
+NVLink or PCIe throughput were unavailable in this sample. Look at the peak
+VRAM on representative long sequences before testing microbatch 2.
 
 1. Report wall time to a readable first checkpoint and the median and p90 of
    consecutive checkpoint intervals after startup. Record the sample count and
