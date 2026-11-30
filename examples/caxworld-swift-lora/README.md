@@ -51,6 +51,8 @@ five checkpoints and averaged about 97 seconds across optimizer steps 2–5.
 Completing 1,250 steps in the 24-hour Train Job limit requires under 69.12 seconds
 per step before accounting for startup and evaluation. Use `h200-8` to test a
 higher-throughput single-node configuration with the same global batch.
+See the [performance experiment log](performance.md) for the baseline,
+single-variable comparisons, and measurement criteria.
 
 `dataset1.py --show-settings --train-profile h200-4` prints the configuration.
 Before each submission, run `gpu_inventory.py` with the environment's SkyPilot
