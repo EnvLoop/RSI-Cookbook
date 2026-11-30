@@ -5,12 +5,12 @@ import hashlib
 import json
 import math
 import os
-from pathlib import Path
 import re
 import subprocess
 import tempfile
 import time
 import tomllib
+from pathlib import Path
 from uuid import uuid4
 
 EXAMPLE = Path(__file__).resolve().parent
