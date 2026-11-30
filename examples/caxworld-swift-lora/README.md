@@ -51,6 +51,8 @@ five checkpoints and averaged about 97 seconds across optimizer steps 2–5.
 Completing 1,250 steps in the 24-hour Train Job limit requires under 69.12 seconds
 per step before accounting for startup and evaluation. Use `h200-8` to test a
 higher-throughput single-node configuration with the same global batch.
+See the [performance experiment log](performance.md) for the baseline,
+single-variable comparisons, and measurement criteria.
 
 `dataset1.py --show-settings --train-profile h200-4` prints the configuration.
 Before each submission, run `gpu_inventory.py` with the environment's SkyPilot
@@ -70,6 +72,10 @@ throughput puts two full epochs at risk of exceeding the 24-hour limit.
 Submit immediately after generating the spec because inventory can change.
 `--model-download-transport http` selects Hugging Face HTTP transfer for the
 pinned model. `auto` is the default.
+Pass `--ablation-microbatch 1` or `--ablation-microbatch 2` to generate a
+ten-optimizer-step job with a durable checkpoint per step and no validation
+pass. To request two H200s for an ablation, include the `H200:2` procurement
+cap in the inventory query and pass `--train-profile h200-2`.
 
 ```bash
 python examples/caxworld-swift-lora/dataset1.py \

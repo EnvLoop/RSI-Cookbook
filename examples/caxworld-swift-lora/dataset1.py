@@ -29,7 +29,7 @@ MODEL = 'Qwen/Qwen3.8-27B'
 MODEL_REVISION = '1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0'
 MICRO_BATCH = 1
 GLOBAL_BATCH = 32
-TRAIN_PROFILES = {'h200-4': ('H200', 4), 'h200-8': ('H200', 8), 'h100-8': ('H100', 8)}
+TRAIN_PROFILES = {'h200-2': ('H200', 2), 'h200-4': ('H200', 4), 'h200-8': ('H200', 8), 'h100-8': ('H100', 8)}
 DEFAULT_TRAIN_PROFILE = 'h200-4'
 GPU_PREFERENCE = ('h200-8', 'h100-8', 'h200-4')
 MIN_VRAM_MIB = {'H200': 130 * 1024, 'H100': 79 * 1024}
@@ -37,6 +37,8 @@ INVENTORY_MAX_AGE_SECONDS = 120
 TRAIN_EPOCHS = 2
 TRAIN_STEPS = TRAIN_EPOCHS * SPLITS['train'][0] // GLOBAL_BATCH
 EVAL_STEPS = TRAIN_STEPS // 10
+ABLATION_STEPS = 10
+ABLATION_TIMEOUT_SECONDS = 5400
 DATASET_URI = 'envloop://datasets/cookbook/caxworld-v4-dataset1@r2-4a06e1a30393da88caa10fa3'
 DATASET_MANIFEST_SHA256 = 'b1f23ad86697556338c1dcbd83d08d5eb14294c2e9dbf60920cb7ebe64672138'
 RUNNER = 'envloop/bash@bbffa52d07d411d5872a37bf3e5d77518fbe18a5'
@@ -63,34 +65,44 @@ def select_train_profile(inventory, now, requested=None):
     raise ValueError('No live single-node GPU offer meets a supported training profile')
 
 
-def training_parameters(gpus, model_download_transport='auto'):
+def training_parameters(gpus, model_download_transport='auto', *, ablation_microbatch=None):
+    microbatch = MICRO_BATCH if ablation_microbatch is None else ablation_microbatch
+    accumulation, remainder = divmod(GLOBAL_BATCH, gpus * microbatch)
+    if remainder or accumulation < 1:
+        raise ValueError('The GPU count and microbatch must divide the global batch of 32')
     return {
         'trainer': 'swift', 'swift_model_type': 'qwen3_5', 'swift_template': 'qwen3_8',
         'swift_tool_traces': True, 'model': MODEL, 'model_revision': MODEL_REVISION,
         'model_download_transport': model_download_transport,
         'min_pixels': MIN_PIXELS, 'max_pixels': MAX_PIXELS, 'enable_thinking': False,
-        'seed': 17, 'max_length': CONTEXT, 'max_steps': TRAIN_STEPS,
-        'per_device_train_batch_size': MICRO_BATCH, 'gradient_accumulation_steps': GLOBAL_BATCH // (gpus * MICRO_BATCH),
-        'save_steps': 1, 'swift_eval_steps': EVAL_STEPS, 'gradient_checkpointing': True,
+        'seed': 17, 'max_length': CONTEXT, 'max_steps': TRAIN_STEPS if ablation_microbatch is None else ABLATION_STEPS,
+        'per_device_train_batch_size': microbatch, 'gradient_accumulation_steps': accumulation,
+        'save_steps': 1, 'swift_eval_steps': EVAL_STEPS if ablation_microbatch is None else 0,
+        'gradient_checkpointing': True,
         'lora_rank': 16, 'lora_alpha': 32, 'target_modules': ['q_proj', 'v_proj'],
         'learning_rate': 0.0002, 'lr_scheduler': 'cosine', 'warmup_ratio': 0.05,
     }
 
 
-def training_spec(recipe, revision, profile=DEFAULT_TRAIN_PROFILE, model_download_transport='auto'):
+def training_spec(recipe, revision, profile=DEFAULT_TRAIN_PROFILE, model_download_transport='auto', *,
+                  ablation_microbatch=None):
     if not re.fullmatch(r'envloop/train-sft@[a-f0-9]{64}', recipe):
         raise ValueError('Supply the published, digest-pinned SFT Recipe')
     dataset = {'uri': DATASET_URI, 'manifest_sha256': DATASET_MANIFEST_SHA256, 'config': 'default'}
     gpu_type, gpus = TRAIN_PROFILES[profile]
+    inputs = {'train_dataset': dataset | {'split': 'train'}}
+    if ablation_microbatch is None:
+        inputs['eval_dataset'] = dataset | {'split': 'validation'}
+    timeout = 86400 if ablation_microbatch is None else ABLATION_TIMEOUT_SECONDS
+    params = training_parameters(gpus, model_download_transport, ablation_microbatch=ablation_microbatch)
     return {
         'schema': 'envloop.job/v2', 'type': 'train', 'name': 'caxworld-dataset1-qwen38-swift',
         'runner': RUNNER, 'recipe': recipe, 'repeat': 1,
         'resources': {'gpu_type': gpu_type, 'gpus': gpus, 'cpus': 32, 'memory_mb': 262144,
                       'storage_mb': 307200, 'shm_mb': 65536},
-        'inputs': {'train_dataset': dataset | {'split': 'train'},
-                   'eval_dataset': dataset | {'split': 'validation'}},
+        'inputs': inputs,
         'outputs': {'model': 'cookbook/caxworld-qwen38-27b-dataset1-lora', 'revision': revision},
-        'params': training_parameters(gpus, model_download_transport) | {'timeout_seconds': 86400, 'max_retries': 0},
+        'params': params | {'timeout_seconds': timeout, 'max_retries': 0},
     }
 
 
@@ -299,6 +311,8 @@ def main():
     parser.add_argument('--train-profile', choices=TRAIN_PROFILES)
     parser.add_argument('--gpu-inventory', type=Path, help='Fresh single-node offers from gpu_inventory.py')
     parser.add_argument('--model-download-transport', choices=('auto', 'http'), default='auto')
+    parser.add_argument('--ablation-microbatch', type=int, choices=(1, 2),
+                        help='Set the per-GPU microbatch for a ten-optimizer-step run')
     parser.add_argument('--revision')
     parser.add_argument('--render-request', type=Path)
     parser.add_argument('--validation-row', type=int)
@@ -306,6 +320,10 @@ def main():
     args = parser.parse_args()
     if sum(bool(mode) for mode in (args.show_settings, args.train_recipe, args.render_request)) > 1:
         parser.error('Choose only one operation')
+    if args.ablation_microbatch is not None and not (args.train_recipe or args.show_settings):
+        parser.error('--ablation-microbatch requires --train-recipe or --show-settings')
+    if args.train_profile == 'h200-2' and args.ablation_microbatch is None:
+        parser.error('The h200-2 profile requires --ablation-microbatch')
     if args.train_recipe:
         if not args.revision:
             parser.error('--train-recipe requires a unique --revision')
@@ -318,7 +336,8 @@ def main():
         except (OSError, KeyError, TypeError, ValueError) as error:
             parser.error(str(error))
         print(f'Selected {profile} from {provider} offers observed at {observed_at}', file=sys.stderr)
-        spec = training_spec(args.train_recipe, args.revision, profile, args.model_download_transport)
+        spec = training_spec(args.train_recipe, args.revision, profile, args.model_download_transport,
+                             ablation_microbatch=args.ablation_microbatch)
         print(json.dumps({'spec': spec}, indent=2))
         return
     if args.render_request:
@@ -332,8 +351,8 @@ def main():
         if args.directory or args.manifest or args.package_r2_snapshot:
             parser.error('--show-settings is an independent read-only operation')
         gpu_type, gpus = TRAIN_PROFILES[args.train_profile or DEFAULT_TRAIN_PROFILE]
-        settings = {'train': {'resources': {'gpu_type': gpu_type, 'gpus': gpus},
-                              'params': training_parameters(gpus, args.model_download_transport)},
+        params = training_parameters(gpus, args.model_download_transport, ablation_microbatch=args.ablation_microbatch)
+        settings = {'train': {'resources': {'gpu_type': gpu_type, 'gpus': gpus}, 'params': params},
                     'inference': {'params': {'max_model_len': CONTEXT},
                                   'mm_processor_kwargs': IMAGE_PROCESSOR_KWARGS,
                                   'chat_template_kwargs': {'enable_thinking': False}}}
