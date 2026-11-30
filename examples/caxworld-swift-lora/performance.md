@@ -43,10 +43,10 @@ using a matched base-versus-checkpoint vLLM evaluation.
 | D | 4 × H200 | 2 | 4 | HTTP | D vs B measures the effect of microbatch size at four GPUs |
 | E | 8 × H200 | 1 | 4 | Auto | E vs A measures model startup with automatic transport |
 
-Apply the table to the `h200-8` and `h200-4` specs from `dataset1.py`.
-Set `max_steps=10`, `swift_eval_steps=0`, `save_steps=1`, `max_retries=0`
-and `timeout_seconds=5400`, omit `inputs.eval_dataset`, and use a distinct
-output revision and request ID per run. The five specs download at least
+Generate the table's specs with `dataset1.py --ablation-microbatch`
+and the matching `--train-profile` and `--model-download-transport`.
+Set `spec.params.image` to the same immutable image override for each run.
+Use a distinct output revision and request ID per run. The five specs download
 6.33 GB of training split files in total for five single downloads of the
 1,266,210,699-byte split. Retries can add traffic. Check live inventory
 before each submission and retain the observation with the private receipt.

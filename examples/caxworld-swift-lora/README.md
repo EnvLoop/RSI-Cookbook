@@ -72,6 +72,10 @@ throughput puts two full epochs at risk of exceeding the 24-hour limit.
 Submit immediately after generating the spec because inventory can change.
 `--model-download-transport http` selects Hugging Face HTTP transfer for the
 pinned model. `auto` is the default.
+Pass `--ablation-microbatch 1` or `--ablation-microbatch 2` to generate a
+ten-optimizer-step job with a durable checkpoint per step and no validation
+pass. To request two H200s for an ablation, include the `H200:2` procurement
+cap in the inventory query and pass `--train-profile h200-2`.
 
 ```bash
 python examples/caxworld-swift-lora/dataset1.py \

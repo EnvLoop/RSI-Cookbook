@@ -19,7 +19,10 @@ def main():
     provider = utils.vast.vast()
     observed = datetime.now(timezone.utc)
     shapes = []
-    for gpu_type, count, vram_gib in (('H200', 8, 130), ('H100', 8, 79), ('H200', 4, 130)):
+    shapes_to_check = [('H200', 8, 130), ('H100', 8, 79), ('H200', 4, 130)]
+    if 'H200:2' in policy['caps']:
+        shapes_to_check.append(('H200', 2, 130))
+    for gpu_type, count, vram_gib in shapes_to_check:
         if gpu_type not in policy['gpu_types']:
             continue
         cap = policy['caps'][f'{gpu_type}:{count}']
