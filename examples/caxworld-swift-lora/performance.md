@@ -1,6 +1,6 @@
 # CaxWorld Dataset 1 training performance
 
-2026-11-30 · Production trial in progress · Qwen3.8-27B Swift LoRA
+2026-11-30 · Production experiments · Qwen3.8-27B Swift LoRA
 
 ## Baseline
 
@@ -25,33 +25,50 @@ rate of readable checkpoints. Use GPU counters to explain changes in speed.
 
 ## Controlled comparisons
 
-Use the same pinned Dataset 1 splits, base-model revision, seed, Recipe, Bash
-Runner, image, and GPU interconnect class where available. Keep the original
-samples and tool-call masking, 32,768-token context, BF16, pixel bounds of
+The five production runs use the same original Dataset 1 training split,
+base-model revision, seed, Recipe, Bash Runner and image. They use the Qwen3.8
+target-only tool-call mask, 32,768-token context, BF16, pixel bounds of
 65,536–1,048,576, Swift FSDP2 with activation checkpointing, LoRA rank 16 and
-alpha 32, a global batch of 32, validation every 125 steps, and one durable
-checkpoint per optimizer step. Use the same 1,250-step schedule in short pilots
-so that learning rate warmup and decay are comparable. Record the actual node
-topology, per-rank VRAM capacity, and transport for each run.
+alpha 32, and a global batch of 32. Each run uses a 10-step cosine schedule
+with 5% warmup and publishes one durable checkpoint per optimizer step.
+The specs omit the optional eval split so the complete training loop can
+be timed without a validation pass at step 10. Assess model quality separately
+using a matched base-versus-checkpoint vLLM evaluation.
 
-| Comparison | Single-node configuration | Question | Status |
-| --- | --- | --- | --- |
-| Historical reference | 4 × H200, microbatch 1, accumulation 8 | Approximate wall time with the previous Recipe | About 97 s/step over steps 2–5 |
-| GPU count control | 4 × H200, microbatch 1, accumulation 8 | Establish the same-version baseline | Planned |
-| GPU count variant | 8 × H200, microbatch 1, accumulation 4 | Does doubling the ranks reduce time to publish each step enough to fit 24 hours? | First four checkpoints measured |
-| Microbatch variant | 8 × H200, microbatch 2, accumulation 2 | Does a larger per-rank batch increase throughput with enough peak VRAM headroom? | Planned after measuring the microbatch-1 run |
-| Model download variant | Same GPU shape, explicit HTTP versus automatic transport | Does transport cut cold-start wall time? | Planned with comparable cache and network conditions |
+| Run | Single-node allocation | Microbatch per GPU | Accumulation | Model download | Comparison |
+| --- | --- | ---: | ---: | --- | --- |
+| A | 8 × H200 | 1 | 4 | HTTP | Baseline |
+| B | 4 × H200 | 1 | 8 | HTTP | B vs A measures the effect of rank count at microbatch 1 |
+| C | 8 × H200 | 2 | 2 | HTTP | C vs A measures the effect of microbatch size at eight GPUs |
+| D | 4 × H200 | 2 | 4 | HTTP | D vs B measures the effect of microbatch size at four GPUs |
+| E | 8 × H200 | 1 | 4 | Auto | E vs A measures model startup with automatic transport |
 
-Keep GPU count and interconnect fixed for the microbatch comparison. Before
-trying microbatch 2, measure per-rank peak allocated and reserved VRAM across
-representative long-context batches. Count allocation, input and model transfer,
-initialization, and checkpoint publication separately so a slower network or
-checkpoint writer cannot be mistaken for a slower training step. Treat a
-different GPU interconnect or cache state as a confounder and record it.
+Apply the table to the `h200-8` and `h200-4` specs from `dataset1.py`.
+Set `max_steps=10`, `swift_eval_steps=0`, `save_steps=1`, `max_retries=0`
+and `timeout_seconds=5400`, omit `inputs.eval_dataset`, and use a distinct
+output revision and request ID per run. The five specs download at least
+6.33 GB of training split files in total for five single downloads of the
+1,266,210,699-byte split. Retries can add traffic. Check live inventory
+before each submission and retain the observation with the private receipt.
 
-## Production run and results
+Different interconnects, CPU hosts and cache states can affect these
+comparisons. Compare optimizer time after warmup and durable checkpoint timing
+on steps 3–10, and report allocation and startup independently. Monitor
+per-device VRAM for both microbatch-2 runs. The 10-step measurements cover the
+batches in this run, and the same memory headroom should be checked across
+longer sequences before a full training run.
 
-The current production run uses single-node 8 × H200 with microbatch 1 and
+## Ten-Step Run Notes
+
+The first attempts for A, C, D and E stopped during scheduling with
+`TRAIN_RUNNER_RENTAL_BLOCKED`. The platform confirmed resource release for
+each attempt. The original B trial started on 4 × H200. A and D were
+resubmitted after refreshing GPU inventory. Scheduling failures are excluded
+from the training timing comparison and recorded as separate attempts.
+
+## Earlier 1,250-Step Run
+
+The earlier production run used single-node 8 × H200 with microbatch 1 and
 accumulation 4. Live inventory showed four eligible 8 × H200 offers, six
 4 × H200 offers, and zero 8 × H100 offers at submission. The run uses the
 metrics-enabled SFT Recipe and the previously exercised Hopper image. It starts
@@ -69,11 +86,10 @@ run evidence.
 | 3 | 44.2 | 72 | 1,358 |
 | 4 | 66.1 | 95 | 997 |
 
-All four checkpoints were durable. Steps 2–4 had a median optimizer time of
-59.1 s and a median checkpoint interval of 88 s. At that checkpoint rate,
-1,250 steps would take about 30.6 hours before startup and validation. The
-sample covers three intervals. More steps are needed to estimate steady-state
-throughput and measure what fraction of the interval publication occupies.
+The run ended when the ten-step comparisons started. The platform retained
+14 durable checkpoints and confirmed resource cleanup. The median durable
+checkpoint interval on steps 3–14 was 80 s. At that cadence, 1,250 steps would
+take about 27.8 hours before startup and validation.
 
 The highest sampled per-device VRAM was 60.7 of 140.4 GiB (43.2%). The
 platform returned per-device GPU utilization and VRAM series. SM activity and
