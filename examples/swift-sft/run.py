@@ -1,4 +1,4 @@
-"""Run the Swift SFT cookbook with the public EnvLoop CLI."""
+"""Run unified SFT with the Swift trainer through the public EnvLoop CLI."""
 
 import argparse
 import hashlib
@@ -30,7 +30,7 @@ def configuration(path):
     assets, model = config['assets'], config['model']
     patterns = {
         'runner': r'envloop://runners/envloop/bash@[0-9a-f]{40}',
-        'recipe': r'envloop://recipes/envloop/train-swift-sft@[0-9a-f]{64}',
+        'recipe': r'envloop://recipes/envloop/train-sft@[0-9a-f]{64}',
         'image': r'ghcr\.io/envloop/envhub-train-infer:[\w.-]+@sha256:[0-9a-f]{64}',
     }
     for name, pattern in patterns.items():
@@ -71,7 +71,9 @@ class Workflow:
             arguments[:2] == ('job', 'get') and isinstance(data, dict)
             and data.get('job_id') == arguments[2] and data.get('status') in TERMINAL
         ):
-            raise RuntimeError(f'{" ".join(arguments[:2])} exited with {result.returncode}')
+            code = re.search(r'^Error: ([A-Z][A-Z0-9_]+)$', result.stderr, re.MULTILINE)
+            detail = f' ({code[1]})' if code else ''
+            raise RuntimeError(f'{" ".join(arguments[:2])} exited with {result.returncode}{detail}')
         if not isinstance(data, dict):
             raise RuntimeError(f'{" ".join(arguments[:2])} returned an invalid receipt')
         return data
@@ -94,7 +96,7 @@ class Workflow:
             raise RuntimeError('The pinned Bash Runner is unavailable')
         recipe = self.cli('recipe', 'get', self.assets['recipe'])['asset']
         if recipe['status'] != 'ready' or recipe['uri'] != self.assets['recipe']:
-            raise RuntimeError('The pinned Swift Recipe is unavailable')
+            raise RuntimeError('The pinned unified SFT Recipe is unavailable')
 
     def dataset(self):
         files = self.args.output / 'dataset'
@@ -111,11 +113,13 @@ class Workflow:
         checksum = hashlib.sha256(raw).hexdigest()
         manifest = self.args.output / 'dataset.json'
         write(manifest, {
-            'schema': 'envloop.dataset-records/v3',
-            'dataset': {'namespace': 'cookbook', 'name': 'swift-sft', 'version': self.run_id, 'type': 'record'},
-            'config': 'default', 'splits': {'train': relative}, 'format': 'jsonl',
-            'source': {'repository': 'https://github.com/EnvLoop/envloop-cookbook', 'commit': commit},
-            'files': [{'path': relative, 'size': len(raw), 'sha256': checksum}],
+            'schema': 'envloop.dataset/v1',
+            'dataset': {'name': 'envloop/cookbook-swift-sft', 'version': self.run_id,
+                        'type': 'record', 'format': 'openai'},
+            'splits': {'train': {'path': relative}},
+            'source': {'provider': 'github', 'repository': 'https://github.com/EnvLoop/envloop-cookbook',
+                       'commit': commit},
+            'publication': {'private': True},
         })
         asset = self.cli('dataset', 'create', '--file', str(manifest), '--directory', str(files),
                          '--wait', '--timeout', '300', timeout=330)['asset']
@@ -126,13 +130,14 @@ class Workflow:
             raise RuntimeError('Published Dataset differs from the cookbook records')
         selection = {key: asset[key] for key in ('uri', 'manifest_sha256')}
         self.report['dataset'] = selection
-        return {**selection, 'config': 'default', 'split': 'train'}
+        return {**selection, 'split': 'train'}
 
     def submit(self, dataset):
         parameters = {
             'trainer': 'swift', 'model': self.model['name'], 'model_revision': self.model['revision'],
             'swift_model_type': self.model['swift_model_type'], 'swift_template': self.model['swift_template'],
             'target_modules': self.model['target_modules'],
+            'enable_thinking': False,
             'image': self.assets['image'], 'max_steps': STEPS, 'max_length': 256,
             'lora_rank': 8, 'lora_alpha': 16, 'timeout_seconds': 1800, 'max_retries': 0,
         }
@@ -141,14 +146,15 @@ class Workflow:
             'runner': self.assets['runner'].removeprefix('envloop://runners/'),
             'recipe': self.assets['recipe'].removeprefix('envloop://recipes/'),
             'inputs': {'train_dataset': dataset}, 'params': parameters,
-            'resources': {'gpus': 1}, 'repeat': 1,
-            'outputs': {'model': 'cookbook/swift-sft', 'revision': self.run_id},
+            'resources': {'gpus': 1, 'gpu_type': self.args.gpu_type}, 'repeat': 1,
+            'outputs': {'model': 'envloop/cookbook-swift-sft', 'revision': self.run_id},
             'budget': {'max_cost_usd': self.args.max_cost_usd},
         }
         path = self.args.output / 'request.json'
         write(path, {'spec': spec})
         resolved = self.cli('job', 'resolve', '--spec', str(path))['spec']
         if (resolved['resources']['gpus'] != 1
+                or resolved['resources']['gpu_type'] != self.args.gpu_type
                 or any(resolved['params'].get(name) != value for name, value in parameters.items())):
             raise RuntimeError('Resolved training parameters differ from the Swift candidate')
         request_id = f'cookbook-swift-{self.run_id}'
@@ -226,7 +232,7 @@ class Workflow:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--env', choices=('local', 'staging'), default='staging')
+    parser.add_argument('--env', choices=('local', 'staging'), default='local')
     parser.add_argument('--config', type=Path)
     parser.add_argument('--output', type=Path, default=Path('outputs/swift-sft'))
     parser.add_argument('--cli', default=os.environ.get('EL', 'el'))
@@ -235,11 +241,14 @@ def main():
     modes.add_argument('--check', action='store_true')
     modes.add_argument('--confirm-paid', action='store_true')
     parser.add_argument('--max-cost-usd', type=float, default=10)
+    parser.add_argument('--gpu-type', choices=('H100', 'H200'), default='H100',
+                        help='GPU architecture supported by the pinned Swift kernel image')
     args = parser.parse_args()
     if args.plan:
         raw = (EXAMPLE / 'records.jsonl').read_bytes()
         records = [json.loads(line) for line in raw.splitlines()]
-        print(json.dumps({'trainer': 'swift', 'gpus': 1, 'steps': STEPS,
+        print(json.dumps({'recipe': 'envloop/train-sft', 'trainer': 'swift',
+                          'model': 'Qwen/Qwen3.5-0.8B', 'gpus': 1, 'gpu_type': args.gpu_type, 'steps': STEPS,
                           'records': len(records), 'sha256': hashlib.sha256(raw).hexdigest()}))
         return 0
     if not args.config:
