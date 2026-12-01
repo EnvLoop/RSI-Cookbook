@@ -148,6 +148,7 @@ class Workflow:
             'swift_model_type': self.model['swift_model_type'], 'swift_template': self.model['swift_template'],
             'target_modules': self.model['target_modules'],
             'swift_external_plugins': ['envloop_recipe/recipes/train/sft/ling32_air.py'],
+            'swift_distributed_strategy': 'ddp', 'swift_lora_dtype': 'float32',
             'trust_remote_code': True, 'gradient_checkpointing': True,
             'lr_scheduler': 'constant', 'learning_rate': 0.0002,
             'image': self.assets['image'], 'max_steps': STEPS, 'max_length': 8192,
@@ -214,33 +215,42 @@ class Workflow:
                             str(self.args.output / 'checkpoint'), timeout=330)
         if download['verified'] is not True:
             raise RuntimeError('Checkpoint download verification failed')
-        metrics_name = 'native-metrics.jsonl'
         trial_id = trial['trial_id']
-        record, = (item for item in self.pages('trial', 'artifact', 'list', trial_id)
-                   if item['name'] == metrics_name and item['upload_state'] == 'uploaded')
-        ref = record['artifact_ref']
-        file, = (item for item in self.pages('trial', 'artifact', 'file', 'list', ref)
-                 if item['path'] == metrics_name)
-        artifacts = self.args.output / 'artifacts'
-        artifacts.mkdir()
-        metrics = artifacts / metrics_name
-        self.cli('trial', 'artifact', 'download', '--ref', ref, '--file-id', file['file_id'],
-                 '--output', str(metrics), timeout=330)
-        raw = metrics.read_bytes()
-        if hashlib.sha256(raw).hexdigest() != file['sha256']:
-            raise RuntimeError('Optimizer metrics download verification failed')
+        raw = self.native_artifact(trial_id, 'native-metrics.jsonl').read_bytes()
         observations = [json.loads(line) for line in raw.splitlines()]
         if ([row['step'] for row in observations] != list(range(1, STEPS + 1))
                 or not all(math.isfinite(row['data']['loss']) for row in observations)):
             raise RuntimeError('Expected one finite loss per optimizer step')
         losses = [row['data']['loss'] for row in observations]
+        native = self.native_artifact(trial_id, 'native.log').read_text(encoding='utf-8')
+        quantized = [json.loads(match[1]) for match in re.finditer(r'ENVLOOP_LING32_FP8 (\{[^\n]*\})', native)]
+        if (sorted(row['rank'] for row in quantized) != list(range(self.args.gpus))
+                or any(row['dequantize'] is not False or row['base_frozen'] is not True
+                       or row['fp8_parameters'] < 100_000_000_000
+                       or row['base_storage_bytes'] >= 200_000_000_000 for row in quantized)):
+            raise RuntimeError('Native evidence does not show a frozen FP8 base on every rank')
         first = sum(losses[:4]) / 4
         last = sum(losses[-4:]) / 4
         self.report.update(checkpoint=checkpoint['uri'], trial_id=trial_id, observations=observations,
-                           first_window_loss=first, last_window_loss=last, loss_decreased=last < first)
+                           first_window_loss=first, last_window_loss=last, loss_decreased=last < first,
+                           fp8_base=quantized)
         self.save()
         if last >= first:
             raise RuntimeError('The final four-step mean loss did not decrease')
+
+    def native_artifact(self, trial_id: str, name: str) -> Path:
+        record, = (item for item in self.pages('trial', 'artifact', 'list', trial_id)
+                   if item['name'] == name and item['upload_state'] == 'uploaded')
+        ref = record['artifact_ref']
+        file, = (item for item in self.pages('trial', 'artifact', 'file', 'list', ref) if item['path'] == name)
+        directory = self.args.output / 'artifacts'
+        directory.mkdir(exist_ok=True)
+        path = directory / name
+        self.cli('trial', 'artifact', 'download', '--ref', ref, '--file-id', file['file_id'],
+                 '--output', str(path), timeout=330)
+        if hashlib.sha256(path.read_bytes()).hexdigest() != file['sha256']:
+            raise RuntimeError(f'Native {name} download verification failed')
+        return path
 
     def release(self) -> None:
         request_id = self.report.get('request_id')
@@ -274,7 +284,7 @@ def main() -> int:
     modes.add_argument('--check', action='store_true')
     modes.add_argument('--confirm-paid', action='store_true')
     parser.add_argument('--max-cost-usd', type=float, default=100)
-    parser.add_argument('--gpu-type', choices=('H100', 'H200'), default='H200',
+    parser.add_argument('--gpu-type', choices=('H200',), default='H200',
                         help='GPU architecture supported by the pinned Swift kernel image')
     parser.add_argument('--gpus', type=int, choices=(4, 8), default=4)
     parser.add_argument('--source', type=Path, help='Frozen MMDU source directory from the sibling cookbook')
@@ -282,6 +292,8 @@ def main() -> int:
     args = parser.parse_args()
     if args.plan:
         print(json.dumps({'recipe': 'envloop/train-generic-sft', 'trainer': 'swift', 'model': MODEL,
+                          'base_precision': 'fp8', 'compute_dtype': 'bfloat16', 'lora_dtype': 'float32',
+                          'distributed_strategy': 'ddp',
                           'revision': REVISION, 'gpus': args.gpus, 'gpu_type': args.gpu_type,
                           'steps': STEPS, 'records': args.train_rows, 'max_length': 8192,
                           'source': 'laolao77/MMDU', 'acceptance': 'last four loss values mean < first four mean'}))

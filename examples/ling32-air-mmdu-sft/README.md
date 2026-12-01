@@ -1,4 +1,4 @@
-# Ling-3.2-air: MMDU LoRA with an external Swift plugin
+# Ling-3.2-air: MMDU FP8 QLoRA with an external Swift plugin
 
 Train `inclusionAI/Ling-3.2-air` through the unified
 `envloop/train-generic-sft` Recipe with `trainer = "swift"`. The model adapter
@@ -11,18 +11,29 @@ Checkpoint, its downloaded bytes, and GPU release.
 
 `assets.toml` pins the model revision, Bash Runner, unified SFT Recipe, and
 runtime image digest. The Recipe plugin registers the image processor and
-conversation template, loads the official FP8 weights as BF16, and trains
-rank-8 LoRA on `q_proj` and `v_proj`. The text backbone is sharded with FSDP2;
-vision parameters stay frozen. Images and image tokens are preserved in order.
+conversation template, retains the official E4M3 FP8 base weights, and trains
+rank-8 FP32 LoRA on `q_proj` and `v_proj`. Each rank keeps one frozen FP8 base
+with the official unquantized vision, projector, embedding and router modules.
+DDP synchronizes adapter gradients; frozen parameters are excluded from its
+initial synchronization. Images and image tokens are preserved in order.
+
+The external linear layer decodes one FP8 weight matrix with its original
+128×128 block scales for BF16 computation and recomputes that matrix for the
+input gradient. Autograd saves FP8 weights and scales instead of a BF16 weight
+copy. Partial edge blocks are supported. This is FP8 weight storage with BF16
+compute; the plugin uses ordinary matrix multiplication rather than an FP8
+matrix multiplication kernel. The complete base is never expanded to BF16.
 
 The model has about 128 billion parameters in its full native model structure,
 including its vision and auxiliary components. Its smaller active parameter
 count does not determine the memory required for its weights. Start with
-4×H200 or 8×H100, 64 CPU cores, 512 GiB host RAM, 700 GiB storage, and
+4×H200 or 8×H200, 64 CPU cores, 512 GiB host RAM, 700 GiB storage, and
 64 GiB shared memory. The image's bundled attention kernels target Hopper GPUs.
 Choose a budget that covers the platform's quoted worst-case cost for the
 two-hour Trial limit; `--max-cost-usd` defaults to 100 for four H200 GPUs.
-Use a higher explicit cap when selecting eight GPUs if admission requires it.
+Each GPU must fit its complete FP8 replica plus activations. H100 does not have
+enough memory for this DDP configuration. Use a higher explicit cap when
+selecting eight GPUs if admission requires it.
 
 Data preparation reuses `../mmdu45k-vlm-sft/data.py`. Download the four source
 files documented in that cookbook from `laolao77/MMDU` at
@@ -57,7 +68,7 @@ publish the unified Recipe:
 
 ```bash
 el recipe create --directory envloop_recipe/recipes/train/sft \
-  --revision 51115f156da3ec1b657b7b492673e18e1e29e90e \
+  --revision eb2fae6bddf62ecaabfcfe226c9f130f33cfd9e2 \
   --visibility private --wait
 ```
 
@@ -83,7 +94,7 @@ python examples/ling32-air-mmdu-sft/run.py --confirm-paid \
 ```
 
 Use a fresh output directory for each invocation. For eight GPUs, pass
-`--gpus 8 --gpu-type H100` and a sufficient explicit budget. `--train-rows`
+`--gpus 8 --gpu-type H200` and a sufficient explicit budget. `--train-rows`
 changes the deterministic subset size; the default run uses 32 optimizer
 steps, batch size one per GPU, gradient checkpointing, an 8192-token limit,
 and constant learning rate `2e-4`.
@@ -94,7 +105,8 @@ one Train Job with retries disabled, and records the request before waiting.
 It requires one finite native loss per step and compares the mean of the
 last four losses against the first four. It also checks the worker Checkpoint's
 Job/Trial provenance, verifies its download and the native metrics hash, and
-waits for `cleanup_confirmed` after completion or a stop request.
+waits for `cleanup_confirmed` after completion or a stop request. Hashed native
+logs must also show frozen FP8 base parameters on every rank.
 
 `report.json` contains the separate loss, Checkpoint, and cleanup outcomes.
 Request receipts, prepared images, downloaded Checkpoints, and service
