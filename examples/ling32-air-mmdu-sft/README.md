@@ -12,7 +12,8 @@ Checkpoint, its downloaded bytes, and GPU release.
 `assets.toml` pins the model revision, Bash Runner, unified SFT Recipe, and
 runtime image digest. The Recipe plugin registers the image processor and
 conversation template, retains the official E4M3 FP8 base weights, and trains
-rank-8 FP32 LoRA on `q_proj` and `v_proj`. Each rank keeps one frozen FP8 base
+rank-8 FP32 LoRA on `q_proj` and `v_proj` in the 42 main decoder layers. The
+unused MTP layer receives no adapter. Each rank keeps one frozen FP8 base
 with the official unquantized vision, projector, embedding and router modules.
 DDP synchronizes adapter gradients; frozen parameters are excluded from its
 initial synchronization. Images and image tokens are preserved in order.

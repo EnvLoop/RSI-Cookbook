@@ -146,7 +146,9 @@ class Workflow:
         parameters = {
             'trainer': 'swift', 'model': self.model['name'], 'model_revision': self.model['revision'],
             'swift_model_type': self.model['swift_model_type'], 'swift_template': self.model['swift_template'],
-            'target_modules': self.model['target_modules'],
+            'target_modules': [f'model.layers.{layer}.attention.{target}'
+                               for layer in range(self.model['num_hidden_layers'])
+                               for target in self.model['target_modules']],
             'swift_external_plugins': ['envloop_recipe/recipes/train/sft/ling32_air.py'],
             'swift_distributed_strategy': 'ddp', 'swift_lora_dtype': 'float32',
             'trust_remote_code': True, 'gradient_checkpointing': True,

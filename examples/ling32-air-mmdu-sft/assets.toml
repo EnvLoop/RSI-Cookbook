@@ -9,3 +9,4 @@ revision = "ff099487f6f57165e6fa9386ad61fddfafc78b76"
 swift_model_type = "ling32_air"
 swift_template = "ling32_air"
 target_modules = ["q_proj", "v_proj"]
+num_hidden_layers = 42
