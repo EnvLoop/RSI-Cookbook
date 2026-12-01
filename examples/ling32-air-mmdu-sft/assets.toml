@@ -1,6 +1,6 @@
 [assets]
 runner = "envloop://runners/envloop/bash@94e36db83eb171bee28e96c6473fd5d741bbe21c"
-recipe = "envloop://recipes/envloop/train-generic-sft@c5a83fb69274b6d7550e4375b1e88bfb83c00139f9f0972c92f9f02015be8ebd"
+recipe = "envloop://recipes/envloop/train-generic-sft@dc505ae9522eebfa1187582cdcbda8d77d00b2d12b3203eeaa7fd18230c78aa4"
 image = "ghcr.io/envloop/envhub-train-infer:py3.12-torch2.14.0-cu13.0-vllm0.33.0-trl1.18.0-swift4.7.0.dev0-20261129-beta2@sha256:bc88025ef8da742c1a2061c9654d2792571b0966bfccd787fe6076103d2909d6"
 
 [model]

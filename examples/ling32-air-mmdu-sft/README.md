@@ -13,8 +13,9 @@ Checkpoint, its downloaded bytes, and GPU release.
 runtime image digest. The Recipe plugin registers the image processor and
 conversation template, retains the official E4M3 FP8 base weights, and trains
 rank-8 FP32 LoRA on `q_proj` and `v_proj` in the 42 main decoder layers. The
-unused MTP layer receives no adapter. Each rank keeps one frozen FP8 base
-with the official unquantized vision, projector, embedding and router modules.
+MTP layer remains frozen, receives no adapter, and is disabled in the native
+training forward. Each rank keeps one frozen FP8 base with the official
+unquantized vision, projector, embedding, router and MTP projection modules.
 DDP synchronizes adapter gradients; frozen parameters are excluded from its
 initial synchronization. Images and image tokens are preserved in order.
 
@@ -69,7 +70,7 @@ publish the unified Recipe:
 
 ```bash
 el recipe create --directory envloop_recipe/recipes/train/sft \
-  --revision 6bafd5ac4ff569aec28833e295effb7b95a88b26 \
+  --revision b10f6382379508924627f02ca8fffed3782014c4 \
   --visibility private --wait
 ```
 
