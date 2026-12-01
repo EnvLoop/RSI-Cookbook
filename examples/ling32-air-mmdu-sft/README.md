@@ -69,7 +69,7 @@ publish the unified Recipe:
 
 ```bash
 el recipe create --directory envloop_recipe/recipes/train/sft \
-  --revision eb2fae6bddf62ecaabfcfe226c9f130f33cfd9e2 \
+  --revision 6bafd5ac4ff569aec28833e295effb7b95a88b26 \
   --visibility private --wait
 ```
 
