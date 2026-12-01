@@ -11,7 +11,9 @@ import subprocess
 import tempfile
 import time
 import tomllib
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 EXAMPLE = Path(__file__).resolve().parent
@@ -23,20 +25,20 @@ REVISION = 'ff099487f6f57165e6fa9386ad61fddfafc78b76'
 
 
 class CLIError(RuntimeError):
-    def __init__(self, arguments, result):
+    def __init__(self, arguments: tuple[str, ...], result: subprocess.CompletedProcess[str]) -> None:
         match = re.search(r'^Error: ([A-Z][A-Z0-9_]+)$', result.stderr, re.MULTILINE)
         self.code = match[1] if match else None
         detail = f' ({self.code})' if self.code else ''
         super().__init__(f'{" ".join(arguments[:2])} exited with {result.returncode}{detail}')
 
 
-def write(path, value):
+def write(path: Path, value: Any) -> None:
     temporary = path.with_suffix('.tmp')
     temporary.write_text(json.dumps(value, indent=2, allow_nan=False) + '\n', encoding='utf-8')
     temporary.replace(path)
 
 
-def configuration(path):
+def configuration(path: Path) -> tuple[dict[str, Any], dict[str, Any]]:
     config = tomllib.loads(path.read_text(encoding='utf-8'))
     assets, model = config['assets'], config['model']
     patterns = {
@@ -55,7 +57,8 @@ def configuration(path):
 
 
 class Workflow:
-    def __init__(self, args, cli_home, assets, model):
+    def __init__(self, args: argparse.Namespace, cli_home: str,
+                 assets: dict[str, Any], model: dict[str, Any]) -> None:
         self.args, self.assets, self.model = args, assets, model
         self.env = os.environ.copy()
         for field in ('BASE_URL', 'API_KEY', 'WORKSPACE_ID', 'PROJECT_ID'):
@@ -63,15 +66,17 @@ class Workflow:
             if not self.env.get(name):
                 raise ValueError(f'Missing {name}')
             self.env['ENVLOOP_' + field] = self.env[name]
-        self.env['ENVLOOP_HOME'] = str(cli_home)
+        self.env['ENVLOOP_HOME'] = cli_home
         self.owner = {name: self.env['ENVLOOP_' + name.upper()] for name in ('workspace_id', 'project_id')}
         self.run_id = uuid4().hex
-        self.report = {'run_id': self.run_id, 'assets': assets, 'model': model, 'environment': args.env}
+        self.report: dict[str, Any] = {
+            'run_id': self.run_id, 'assets': assets, 'model': model, 'environment': args.env,
+        }
 
-    def save(self):
+    def save(self) -> None:
         write(self.args.output / 'report.json', self.report)
 
-    def cli(self, *arguments, timeout=180):
+    def cli(self, *arguments: str, timeout: int = 180) -> dict[str, Any]:
         result = subprocess.run(
             [self.args.cli, *arguments, '--json'], stdin=subprocess.DEVNULL,
             capture_output=True, text=True, env=self.env, timeout=timeout,
@@ -89,8 +94,8 @@ class Workflow:
             raise RuntimeError(f'{" ".join(arguments[:2])} returned an invalid receipt')
         return data
 
-    def pages(self, *arguments):
-        cursor = ()
+    def pages(self, *arguments: str) -> Iterator[dict[str, Any]]:
+        cursor: tuple[str, ...] = ()
         while True:
             result = self.cli(*arguments, *cursor)
             yield from result['items']
@@ -98,7 +103,7 @@ class Workflow:
                 return
             cursor = ('--cursor', result['next_cursor'])
 
-    def check(self):
+    def check(self) -> None:
         if self.cli('auth', 'status', '--check')['check'] != 'access_confirmed':
             raise RuntimeError('Project API authentication failed')
         runner = self.cli('runner', 'get', self.assets['runner'])
@@ -109,7 +114,7 @@ class Workflow:
         if recipe['status'] != 'ready' or recipe['uri'] != self.assets['recipe']:
             raise RuntimeError('The pinned unified SFT Recipe is unavailable')
 
-    def dataset(self):
+    def dataset(self) -> dict[str, Any]:
         path = EXAMPLE.parent / 'mmdu45k-vlm-sft/data.py'
         module_spec = importlib.util.spec_from_file_location('mmdu_source', path)
         if module_spec is None or module_spec.loader is None:
@@ -137,7 +142,7 @@ class Workflow:
         self.save()
         return selection | {'config': 'default', 'split': 'train'}
 
-    def submit(self, dataset):
+    def submit(self, dataset: dict[str, Any]) -> None:
         parameters = {
             'trainer': 'swift', 'model': self.model['name'], 'model_revision': self.model['revision'],
             'swift_model_type': self.model['swift_model_type'], 'swift_template': self.model['swift_template'],
@@ -182,7 +187,7 @@ class Workflow:
         self.save()
         print('Submitted', self.report['job_id'], flush=True)
 
-    def wait(self, job_id, seconds, *, release=False):
+    def wait(self, job_id: str, seconds: int, *, release: bool = False) -> dict[str, Any]:
         deadline = time.monotonic() + seconds
         while time.monotonic() < deadline:
             job = self.cli('job', 'get', job_id, timeout=30)
@@ -193,7 +198,7 @@ class Workflow:
             time.sleep(5)
         raise TimeoutError(f'Job {job_id} did not reach the expected state')
 
-    def verify(self, job_id):
+    def verify(self, job_id: str) -> None:
         checkpoints = list(self.pages('checkpoint', 'list', '--job-id', job_id))
         trials = list(self.pages('trial', 'list', '--job-id', job_id))
         if len(checkpoints) != 1 or len(trials) != 1:
@@ -237,7 +242,7 @@ class Workflow:
         if last >= first:
             raise RuntimeError('The final four-step mean loss did not decrease')
 
-    def release(self):
+    def release(self) -> None:
         request_id = self.report.get('request_id')
         if request_id is None:
             return
@@ -258,7 +263,7 @@ class Workflow:
         self.report['cleanup_confirmed'] = True
 
 
-def main():
+def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--env', choices=('local', 'staging'), default='local')
     parser.add_argument('--config', type=Path)
