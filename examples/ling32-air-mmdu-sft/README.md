@@ -18,6 +18,8 @@ training forward. Each rank keeps one frozen FP8 base with the official
 unquantized vision, projector, embedding, router and MTP projection modules.
 DDP synchronizes adapter gradients; frozen parameters are excluded from its
 initial synchronization. Images and image tokens are preserved in order.
+Vision attention uses PyTorch SDPA separately for each image on both CPU
+and CUDA, without an additional FlashAttention dependency.
 
 The external linear layer decodes one FP8 weight matrix with its original
 128×128 block scales for BF16 computation and recomputes that matrix for the
@@ -70,7 +72,7 @@ publish the unified Recipe:
 
 ```bash
 el recipe create --directory envloop_recipe/recipes/train/sft \
-  --revision b10f6382379508924627f02ca8fffed3782014c4 \
+  --revision 9c66f8037bcb85b42efe2dd1ed684c76ae80c5f0 \
   --visibility private --wait
 ```
 
