@@ -25,6 +25,9 @@ your project's platform rsi-agent. Both use the same public `el` CLI.
   verifies the adapter and GPU release.
 - [MMDU-45k multi-image SFT](examples/mmdu45k-vlm-sft/README.md) uses
   Qwen3.8-27B and compares Base and LoRA on the same held-out long dialogues.
+- [Ling-3.2-air external Swift adaptation](examples/ling32-air-mmdu-sft/README.md)
+  reuses MMDU data for single-node LoRA, checks decreasing loss, and verifies
+  the worker Checkpoint and GPU release through unified SFT.
 - [CaxWorld Swift LoRA](examples/caxworld-swift-lora/README.md) trains Qwen3.8-27B
   on desktop actions and compares next-action accuracy on held-out tasks.
 
