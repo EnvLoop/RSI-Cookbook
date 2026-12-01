@@ -28,7 +28,7 @@ matrix multiplication kernel. The complete base is never expanded to BF16.
 The model has about 128 billion parameters in its full native model structure,
 including its vision and auxiliary components. Its smaller active parameter
 count does not determine the memory required for its weights. Start with
-4×H200 or 8×H200, 64 CPU cores, 512 GiB host RAM, 700 GiB storage, and
+4×H200 or 8×H200, 128 CPU cores, 512 GiB host RAM, 700 GiB storage, and
 64 GiB shared memory. The image's bundled attention kernels target Hopper GPUs.
 Choose a budget that covers the platform's quoted worst-case cost for the
 two-hour Trial limit; `--max-cost-usd` defaults to 100 for four H200 GPUs.

@@ -162,7 +162,7 @@ class Workflow:
             'recipe': self.assets['recipe'].removeprefix('envloop://recipes/'),
             'inputs': {'train_dataset': dataset}, 'params': parameters,
             'resources': {'gpus': self.args.gpus, 'gpu_type': self.args.gpu_type,
-                          'cpus': 64, 'memory_mb': 524288, 'storage_mb': 716800, 'shm_mb': 65536}, 'repeat': 1,
+                          'cpus': 128, 'memory_mb': 524288, 'storage_mb': 716800, 'shm_mb': 65536}, 'repeat': 1,
             'outputs': {'model': 'envloop/ling32-air-mmdu-sft', 'revision': self.run_id},
             'budget': {'max_cost_usd': self.args.max_cost_usd},
         }
