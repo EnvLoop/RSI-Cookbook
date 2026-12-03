@@ -13,8 +13,8 @@ python examples/swift-sft/run.py --plan
 
 Copy `assets.example.toml` and fill in the full Bash Runner commit and the
 published unified SFT Recipe digest that supports ms-swift `4.7.0.dev0`. Use
-the current `envloop_recipe/recipes/train/sft` declaration from
-[envloop-recipe](https://github.com/EnvLoop/envloop-recipe/tree/main/envloop_recipe/recipes/train/sft).
+the current `envloop_recipe/recipes/train/train-generic-sft` declaration from
+[envloop-recipe](https://github.com/EnvLoop/envloop-recipe/tree/main/envloop_recipe/recipes/train/train-generic-sft).
 The example pins a unified image built from the `EnvLoop/ms-swift` fork, with
 precompiled Qwen3.5 linear-attention kernels, and a Hugging Face commit for
 Qwen3.5-0.8B with its Swift chat template. This image targets Hopper GPUs;
