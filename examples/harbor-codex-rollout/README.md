@@ -10,7 +10,8 @@
    `prepare.py` 只依赖标准库；`to_record.py` 使用客户端依赖中的 EnvHub 轨迹协议解析器。
 2. 目标平台需要包含 [EnvHub #344](https://github.com/EnvLoop/EnvHub/pull/344) 的原生
    Codex / ProxyHub / 证据消费修复，以及 [EnvPlatform #2083](https://github.com/EnvLoop/EnvPlatform/pull/2083)
-   的自动发布授权兼容。本文编写时这两项仍为候选，不能由客户端版本推定平台已部署。
+   的自动发布授权兼容。这两项已合入主干；包发行、Runner 发布和平台部署仍须分别核对，
+   不能由客户端版本推定平台已部署。
 3. 管理员先发行对应 EnvHub 公共 / 内部包、匹配源码的不可变 `envloop/harbor` Runner，
    再部署使用它们的 APIServer 和 JobMaster。普通用户通过 CLI 引用已经发布的 Runner，
    不需要为此发布 Recipe、在本机运行 Codex 或手动启动一个代理服务。
@@ -308,4 +309,4 @@ el dataset download example/harbor-codex-record@1 \
 
 - [EnvHub Harbor Runner](https://github.com/EnvLoop/EnvHub/blob/main/docs/harbor/README.md)：Agent、Profile 和 ProxyHub 契约；以实际发布 revision 为准。
 - [EnvHub 轨迹协议解析器](https://github.com/EnvLoop/EnvHub/blob/bbcfbc1ff6f3da981a045cb2ab306ff46edecb71/envhub/trajectory/evidence.py)：离线转换所读的原始事件协议。
-- [EnvHub #344](https://github.com/EnvLoop/EnvHub/pull/344)、[EnvPlatform #2083](https://github.com/EnvLoop/EnvPlatform/pull/2083)：配套修复及各自真实验证范围；不能据候选代码宣称已完成线上验收。
+- [EnvHub #344](https://github.com/EnvLoop/EnvHub/pull/344)、[EnvPlatform #2083](https://github.com/EnvLoop/EnvPlatform/pull/2083)：已合入的配套修复及各自真实验证范围；不能据源码合入宣称已完成发行、部署或线上验收。
