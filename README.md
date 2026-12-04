@@ -30,5 +30,7 @@ your project's platform rsi-agent. Both use the same public `el` CLI.
   Qwen3.8-27B and compares Base and LoRA on the same held-out long dialogues.
 - [CaxWorld Swift LoRA](examples/caxworld-swift-lora/README.md) trains Qwen3.8-27B
   on desktop actions and compares next-action accuracy on held-out tasks.
+- [Xuanji data Swift LoRA](examples/xuanji-data/README.md) runs five epochs on
+  long text tool trajectories and measures the completion-only training loss.
 
 Recipe source lives in [`envloop_cookbook/recipes/`](envloop_cookbook/recipes/).
