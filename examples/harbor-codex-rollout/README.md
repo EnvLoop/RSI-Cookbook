@@ -95,22 +95,30 @@ private = true
 ```
 
 Task 的环境、指令和 verifier 由作者交付；这个目录示意不是可运行的完整 Task。
-使用数据源实际 Git commit，上传与登记由一次 `create` 完成：
+记录数据源实际 Git commit，上传与登记由一次 `create` 完成：
 
 ```bash
 export HARBOR_SOURCE='/path/to/dataset-root'
-export DATASET_COMMIT='FULL_40_HEX_DATA_SOURCE_COMMIT'
+git -C "$HARBOR_SOURCE" rev-parse HEAD
 el dataset create --format harbor \
-  --file "$HARBOR_SOURCE/dataset.toml" --directory "$HARBOR_SOURCE" \
-  --revision "$DATASET_COMMIT" --visibility private \
+  --directory "$HARBOR_SOURCE" --visibility private \
   --wait --timeout 1800 --json
 el dataset get example/harbor-benchmark@1 --json
 ```
 
 CLI 按现有发布协议打包并上传源数据，平台校验 / 登记；这一步不执行评测。
+Harbor 模式直接从 `--directory` 读取 `dataset.toml`，不传 `--file` 或 `--revision`；
+它们用于其他声明入口，不能混入此命令。源码 commit 随本次验证回执保存。
 大开发材料可以预装在固定镜像内，再由 Task 引用该镜像。Task 声明需要 COPY 的文件必须
 真实存在于对应构建上下文；不能仅删除大 ZIP。改 Task 或镜像后发布新的 Dataset 版本。
 等待超时保留同一次发布的 operation / upload ID，先查询和恢复，不重复创建相同版本。
+
+需要预装 Agent 的题目可以使用 EnvHub 维护的
+[Codex / Claude Code 基础镜像](https://github.com/EnvLoop/EnvHub/blob/main/dockers/docs/agents.md)，
+再添加题目依赖和数据。通用仓库与 Runner 共用 `ghcr.io/envloop` namespace；专用镜像使用
+`ghcr.io/envloop/workspace/<workspace-id>/<image-name>` 并固定实际 digest。私有派生镜像
+清除或替换继承的 OCI source 标签，权限和项目 registry 凭据另行配置；路径不提供权限隔离。
+保留原题操作系统时可完整复制基础镜像的 Agent runtime；Profile 中的软件版本须与之匹配。
 
 ## 4. 生成配置并发布 Profile
 
