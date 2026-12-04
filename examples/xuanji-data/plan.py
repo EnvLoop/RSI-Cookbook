@@ -16,24 +16,27 @@ DATASETS = {
     "v5": (27, 32 * 1024),
     "v6": (106, 32 * 1024),
 }
-GPU_PREFERENCE = (("H100-NVL", 8, 92 * 1024), ("H200", 4, 130 * 1024))
 LEGACY_GPU_PREFERENCE = (("H200", 4, 130 * 1024), ("H200", 8, 130 * 1024))
+GPU_PREFERENCE = (("H100-NVL", 8, 92 * 1024), *LEGACY_GPU_PREFERENCE)
 
 
-def select_nodeshape(inventory, now, max_length):
+def select_nodeshape(inventory, now, max_length, train_profile=None):
     observed = datetime.fromisoformat(inventory["observed_at"])
     if observed.tzinfo is None or not -5 <= (now - observed).total_seconds() <= 120:
         raise ValueError("Refresh GPU inventory before planning the Job")
     choices = GPU_PREFERENCE if max_length <= 32 * 1024 else LEGACY_GPU_PREFERENCE
     for gpu_type, count, min_vram_mib in choices:
+        if train_profile is not None and train_profile != f"{gpu_type}:{count}":
+            continue
         for shape in inventory["shapes"]:
             if (shape["gpu_type"] == gpu_type and shape["gpus"] == count and shape["offers"] > 0
                     and shape["min_vram_mib"] >= min_vram_mib):
                 return gpu_type, count
-    raise ValueError("No suitable single-node GPU offer for this Dataset version")
+    requested = f" for {train_profile}" if train_profile else ""
+    raise ValueError(f"No suitable single-node GPU offer{requested} for this Dataset version")
 
 
-def training_spec(dataset, digest, recipe, runner, model_name, revision, inventory, now):
+def training_spec(dataset, digest, recipe, runner, model_name, revision, inventory, now, train_profile=None):
     matched = re.fullmatch(r"envloop://datasets/[\w.-]+/xuanji-(?:original|decision_explanations)@(v[3-6])", dataset)
     if matched is None:
         raise ValueError("Use a fixed Xuanji Dataset URI at v3, v4, v5, or v6")
@@ -45,7 +48,7 @@ def training_spec(dataset, digest, recipe, runner, model_name, revision, invento
         raise ValueError("Use a pinned Bash Runner")
     dataset_version = matched[1]
     rows, max_length = DATASETS[dataset_version]
-    gpu_type, gpus = select_nodeshape(inventory, now, max_length)
+    gpu_type, gpus = select_nodeshape(inventory, now, max_length, train_profile)
     accumulation = 1
     steps_per_epoch = math.ceil(rows / gpus)
     if max_length <= 32 * 1024:
@@ -87,13 +90,16 @@ def main():
     parser.add_argument("--recipe", required=True)
     parser.add_argument("--runner", required=True)
     parser.add_argument("--inventory", type=Path, required=True)
+    parser.add_argument("--train-profile", choices=[f"{gpu_type}:{count}" for gpu_type, count, _ in GPU_PREFERENCE],
+                        help="Select one GPU profile and check it against fresh inventory")
     parser.add_argument("--output-model", required=True)
     parser.add_argument("--output-revision", required=True)
     args = parser.parse_args()
     try:
         inventory = json.loads(args.inventory.read_text(encoding="utf-8"))
         spec = training_spec(args.dataset, args.manifest_sha256, args.recipe, args.runner,
-                             args.output_model, args.output_revision, inventory, datetime.now(timezone.utc))
+                             args.output_model, args.output_revision, inventory, datetime.now(timezone.utc),
+                             args.train_profile)
     except (OSError, KeyError, TypeError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps({"spec": spec}, indent=2))

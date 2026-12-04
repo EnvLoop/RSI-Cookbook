@@ -30,16 +30,18 @@ and Runner are ready in the selected project. Collect fresh single-node GPU
 offers using `../caxworld-swift-lora/gpu_inventory.py --xuanji` with the
 deployment's SkyPilot server Python and the policy JSON described below.
 
-For `v5` and `v6`, the planner first tries one node with 8×H100 NVL and at
-least 92 GiB per GPU, then one node with 4×H200 and at least 130 GiB per GPU.
+For `v5` and `v6`, the single-node selection order is 8×H100 NVL, 4×H200,
+then 8×H200. NVL requires at least 92 GiB per GPU for H100. Both H200
+profiles require at least 130 GiB per GPU.
 Use the `H100` family and its `H100:8` cap in the inventory policy. The
 inventory script emits the exact `H100-NVL` key once the target environment
-has deployed H100 NVL support in JobMaster and SkyPilot. Keep `H200` and
-`H200:4` in the inventory policy. The 96K `v3` and `v4` tracks use the H200
-profiles and can also use `H200:8`.
+has deployed H100 NVL support in JobMaster and SkyPilot. Keep the `H200`
+family and both `H200:4` and `H200:8` caps in the inventory policy. The 96K
+`v3` and `v4` tracks use the 4×H200 and 8×H200 profiles in that order.
 
-The 32K profiles both use a microbatch of one and global batch of eight.
-The 4×H200 profile uses gradient accumulation of two. Swift drops samples
+All 32K profiles use a microbatch of one and global batch of eight.
+The 4×H200 profile uses gradient accumulation of two. The 8-GPU profiles
+use gradient accumulation of one. Swift drops samples
 that cannot be divided across ranks. This gives five rounds of 3 optimizer
 steps for `v5` and 13 for `v6`. The Recipe publishes every step for `v6`
 and the final checkpoint for `v5`. Confirm VRAM headroom and the published
@@ -54,7 +56,12 @@ el job resolve --spec request.json --json > resolved.json
 el job submit --type train --spec request.json --request-id "$REQUEST_ID" --json > submitted.json
 ```
 
-Check resolved source pins and GPU resources before submitting. Track execution
+Check resolved source pins and GPU resources before submitting. If the
+selected shape runs out of capacity after submission, confirm that the Job
+has ended and released its resources. Refresh inventory, pass
+`--train-profile H200:8` to `plan.py` to select the fallback explicitly,
+and generate a new request with a new request ID and output revision.
+Track execution
 with `el job log JOB_ID --follow` and `el job metrics JOB_ID --follow`. Compare
 the mean finite training loss in the first and fifth epochs, verify the final
 checkpoint and confirm resource release. Both tracks contain train only,
