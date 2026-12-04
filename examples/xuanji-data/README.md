@@ -1,9 +1,9 @@
 # Xuanji text tool-trajectory LoRA
 
-Train Qwen3.8-27B for five passes over one Xuanji v3 track. Start with the
+Train Qwen3.8-27B for five passes over one Xuanji track. Start with the
 original actions. Select the decision-explanation track separately to study
-the effect of its extra assistant text. Each track represents the same 106
-steps as `train/records.jsonl` and the corresponding `train/messages.jsonl` view.
+the effect of its extra assistant text. Use `v6` for the 32K run with all 106
+trajectory steps, or `v5` for the filtered 27-step track.
 
 The Generic SFT Recipe reads `records.jsonl` and renders `prompt`, `completion`
 and `tools` using the pinned Qwen template. The label mask covers the supplied
@@ -15,7 +15,7 @@ assistant content and tool call. All examples have an empty `images` array.
 | Original | 50,553 | 85,398 | 92,580 |
 | Decision explanations | 50,612 | 85,485 | 92,729 |
 
-Counts include the prompt, final completion and separator, with the tokenizer
+The table describes v3. Counts include the prompt, final completion and separator, with the tokenizer
 revision pinned in `plan.py`. The 98,304-token limit covers both tracks. For
 27B BF16, frozen weights total about 50 GiB before sharding. At the longest
 record, the 64 layers of 5,120-wide BF16 activations would take roughly 57 GiB
@@ -27,12 +27,26 @@ the supported Qwen model. Check peak VRAM on initial steps before extrapolating.
 Use a private `record` Dataset with `default/train` and a pinned Generic SFT
 Recipe that supports native Qwen text tool records. Verify that the Dataset
 and Runner are ready in the selected project. Collect fresh single-node GPU
-offers using the CaxWorld inventory procedure linked below. The planner uses
-4 or 8 H200s and calculates epoch boundaries from the distributed dataloader.
-The sampler pads an incomplete last global batch. The Recipe publishes the
-final checkpoint. Set `save_steps=1` to publish each step.
+offers using `../caxworld-swift-lora/gpu_inventory.py --xuanji` with the
+deployment's SkyPilot server Python and the policy JSON described below.
+
+For `v5` and `v6`, the planner first tries one node with 8×H100 NVL and at
+least 92 GiB per GPU, then one node with 4×H200 and at least 130 GiB per GPU.
+Use the `H100` family and its `H100:8` cap in the inventory policy. The
+inventory script emits the exact `H100-NVL` key once the target environment
+has deployed H100 NVL support in JobMaster and SkyPilot. Keep `H200` and
+`H200:4` in the inventory policy. The 96K `v3` and `v4` tracks use the H200
+profiles and can also use `H200:8`.
+
+The 32K profiles both use a microbatch of one and global batch of eight.
+The 4×H200 profile uses gradient accumulation of two. Swift drops samples
+that cannot be divided across ranks. This gives five rounds of 3 optimizer
+steps for `v5` and 13 for `v6`. The Recipe publishes every step for `v6`
+and the final checkpoint for `v5`. Confirm VRAM headroom and the published
+checkpoint on the first steps of a new hardware profile.
 
 ```bash
+python ../caxworld-swift-lora/gpu_inventory.py --xuanji "$TRAIN_POLICY_JSON" > "$GPU_INVENTORY"
 python plan.py --dataset "$DATASET_URI" --manifest-sha256 "$DATASET_SHA256" \
   --recipe "$SFT_RECIPE" --runner "$BASH_RUNNER" --inventory "$GPU_INVENTORY" \
   --output-model "$OUTPUT_MODEL" --output-revision "$RUN_REVISION" > request.json
