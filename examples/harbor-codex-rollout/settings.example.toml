@@ -1,0 +1,15 @@
+runner = "envloop/harbor@REPLACE_WITH_PUBLISHED_40_HEX_COMMIT"
+profile_name = "example/harbor-codex"
+profile_version = "1"
+agent_version = "0.173.0"
+agent_reasoning_effort = "high"
+agent_setup_timeout_seconds = 1200
+model_name = "example-model"
+model_base_url = "https://models.example.com/v1"
+dataset_uri = "envloop://datasets/example/harbor-benchmark@1"
+dataset_split = "test"
+timeout_seconds = 21000
+cpus = 4
+memory_mb = 5632
+storage_mb = 32768
+max_cost_usd = 10.0

@@ -12,6 +12,9 @@ your project's platform rsi-agent. Both use the same public `el` CLI.
 
 ## Examples
 
+- [Harbor Codex rollout](examples/harbor-codex-rollout/README.md) publishes an
+  external-model Profile, enables EnvHub ProxyHub, submits a Bench Job, verifies
+  evaluation Artifacts and automatic trajectories, and exports per-call records.
 - [Finance decision preparation](examples/finance-decision-prepare/README.md):
   upload a Recipe, run a CPU Sandbox Job, and download a ready training Dataset
   with held-out validation, test, and calibration data.
