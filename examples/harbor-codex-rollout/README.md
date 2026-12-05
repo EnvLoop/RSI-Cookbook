@@ -117,7 +117,9 @@ Harbor 模式直接从 `--directory` 读取 `dataset.toml`，不传 `--file` 或
 [Codex / Claude Code 基础镜像](https://github.com/EnvLoop/EnvHub/blob/main/dockers/docs/agents.md)，
 再添加题目依赖和数据。通用仓库与 Runner 共用 `ghcr.io/envloop` namespace；专用镜像使用
 `ghcr.io/envloop/workspace/<workspace-id>/<image-name>` 并固定实际 digest。私有派生镜像
-清除或替换继承的 OCI source 标签，权限和项目 registry 凭据另行配置；路径不提供权限隔离。
+清除或替换继承的 OCI source 标签。镜像权限由平台项目的 registry credential 授权，平台
+按镜像仓库前缀在 Job 启动阶段拉取；不要把 registry Token 放入 Profile、Task 或 Job 请求。
+workspace 路径只表达命名约定，不提供权限隔离。
 保留原题操作系统时可完整复制基础镜像的 Agent runtime；Profile 中的软件版本须与之匹配。
 
 ## 4. 生成配置并发布 Profile
