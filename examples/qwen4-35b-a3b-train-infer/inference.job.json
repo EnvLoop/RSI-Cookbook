@@ -1,0 +1,23 @@
+{
+  "spec": {
+    "schema": "envloop.job/v2",
+    "type": "inference",
+    "name": "cookbook-qwen4-mm-inference",
+    "runner": "envloop/bash@RUNNER_FULL_COMMIT",
+    "recipe": "envloop/inference-qwen4-35b-a3b-vllm@RECIPE_INDEX_SHA256",
+    "resources": {
+      "gpus": 1,
+      "gpu_type": "H200",
+      "cpus": 16,
+      "memory_mb": 196608,
+      "storage_mb": 262144
+    },
+    "scaling": {"min_replicas": 1, "max_replicas": 1},
+    "params": {
+      "max_model_len": 4096,
+      "max_num_batched_tokens": 4096,
+      "tensor_parallel_size": 1
+    },
+    "budget": {"max_cost_usd": 10}
+  }
+}

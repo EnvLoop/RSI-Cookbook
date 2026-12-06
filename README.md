@@ -12,6 +12,10 @@ your project's platform rsi-agent. Both use the same public `el` CLI.
 
 ## Examples
 
+- [Qwen4-35B-A3B multimodal training and inference](examples/qwen4-35b-a3b-train-infer/README.md)
+  publishes synthetic image-text data, runs Swift LoRA SFT, downloads its
+  Checkpoint, and serves the base model with vLLM. Both Jobs inherit the Bash
+  Runner's unified training/inference image.
 - [Harbor Codex rollout](examples/harbor-codex-rollout/README.md) publishes an
   external-model Profile, enables EnvHub ProxyHub, submits a Bench Job, verifies
   evaluation Artifacts and automatic trajectories, and exports per-call records.
