@@ -1,11 +1,75 @@
 # Qwen4-35B-A3B 多模态训练与推理
 
-使用 `Qwen/Qwen4-35B-A3B` 完成图片文本 LoRA SFT、下载训练 Checkpoint，
-再启动基础模型的文本与图片推理。训练使用 Swift，推理使用 vLLM；两个 Job
-都通过 `envloop/bash` 执行，并继承 Runner 默认的统一训推镜像。
+面向 `Qwen/Qwen4-35B-A3B` 的通用图片文本训推模板。训练使用 Swift LoRA SFT，
+推理使用 vLLM，都通过 `envloop/bash` 执行。数据集、split、训练参数、资源、预算和
+评测请求由外部提供；数据预处理、标签与计分方法由具体实验维护。
 
-当前推理 Recipe 提供基础模型服务，没有声明 LoRA 输入。本例分别验收训练产物与
-基础模型推理，不把训练输出传给该推理 Recipe，也不据两步 loss 判断模型质量。
+## 使用外部数据集
+
+先按第 1 节配置项目身份，选择当前项目可访问的已发布 Runner、Train Recipe、
+Inference Recipe 与 Dataset。复制 [workflow.example.json](environment/workflow.example.json)
+到忽略的输出目录，填入发布回执中的真实 URI、manifest 摘要和固定版本：
+
+```bash
+EXAMPLE=tasks/train-qwen4-35b-a3b-lora-sft-swift-vllm
+OUT="outputs/qwen4-workflow-$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$OUT"
+cp "$EXAMPLE/environment/workflow.example.json" "$OUT/workflow.json"
+```
+
+编辑 `"$OUT/workflow.json"` 并替换所有占位符，然后生成请求：
+
+```bash
+python "$EXAMPLE/solution/configure.py" --config "$OUT/workflow.json" --output "$OUT/requests"
+el job resolve --spec "$OUT/requests/train-request.json" --json
+el job resolve --spec "$OUT/requests/inference-request.json" --json
+```
+
+`configure.py` 只生成请求。`el job resolve` 通过公共接口检查资产和所选 Recipe 的输入、参数契约，
+不会提交 GPU Job。`run_id` 用于请求 ID 和 Checkpoint revision；同一逻辑请求重试时保留配置与 ID，
+变更参数或开始新候选时使用新的 `run_id`。输出目录必须不存在，避免覆盖已有请求。
+
+- `train.inputs.train_dataset`：外部 Dataset 的 `uri`、`manifest_sha256`、`config`、`split`。
+  数据记录须符合所选 Train Recipe 的图片文本 `prompt` / `completion` 格式；其他源格式在实验侧转换后发布。
+- `train.inputs.eval_dataset`：可选，使用同样的资产绑定结构；只绑定开发集，不把隐藏测试集用于训练或选参。
+- `train.params`、`train.resources`、`train.budget`、`train.outputs.model`：训练参数、资源、费用上限与产物名。
+- `inference.params`、`inference.resources`、`inference.scaling`、`inference.budget`：推理参数、资源、副本与费用上限。
+  未覆盖字段继承 [train.job.json](environment/train.job.json) 和 [inference.job.json](environment/inference.job.json)。
+
+准备好请求后按第 3–5 节的公共 CLI 流程提交、检查终态、读取 Checkpoint 与确认资源释放。
+训练命令使用 `"$OUT/requests/train-request.json"`，基础模型推理使用
+`"$OUT/requests/inference-request.json"`，无需运行合成数据生成器。
+
+比较 LoRA 时，先取得真实训练产物 `CHECKPOINT`，再生成适配器推理请求：
+
+```bash
+python "$EXAMPLE/solution/configure.py" --config "$OUT/workflow.json" \
+  --checkpoint "$CHECKPOINT" --output "$OUT/adapter-requests"
+el job resolve --spec "$OUT/adapter-requests/adapter-request.json" --json
+```
+
+所选推理 Recipe 必须声明可选 `inputs.checkpoint`、`max_lora_rank` 并支持多图数量。
+`max_lora_rank` 默认 16，可通过 `inference.params` 按训练产物调整；不接受该输入的旧 Recipe 只能验收基础模型。
+适配器 Job 的提交类型仍为 `inference`，评测时显式传入服务公布的适配器模型别名。
+
+评测入口 [evaluate.py](solution/evaluate.py) 接收任意外部 chat 请求 JSONL。每行形如
+`{"id":"sample-1","request":{"messages":[{"role":"user","content":"your question"}],"temperature":0}}`；
+图片使用 `image_url` 内容块。调用方冻结样本、采样参数与请求文件，向基础模型和候选发送相同请求：
+
+```bash
+python "$EXAMPLE/solution/evaluate.py" --job-id "$BASE_JOB" --requests "$DEV_REQUESTS" \
+  --out "$OUT/dev-base.jsonl"
+python "$EXAMPLE/solution/evaluate.py" --job-id "$ADAPTER_JOB" --model "$ADAPTER_MODEL" \
+  --requests "$DEV_REQUESTS" --out "$OUT/dev-adapter.jsonl"
+```
+
+输出包含样本 ID、原始回答文本、实际模型名、usage，以及记录 Job、请求摘要的 `.meta.json`。
+续跑要求同一 Job、模型与请求文件；失败请求保留为错误，只有显式 `--retry-errors` 才重试。
+模板不读取标签或内置指标；用实验自己的评分入口比较输出，确定候选后才进行独立测试集验收。
+每个推理 Job 评测结束或失败后均按第 5 节停止并核实释放。涨分阈值和上下文长度由实验定义并实测。
+
+以下第 2–5 节提供合成数据的最小连通性示例，`solution/solve.sh` 的离线 Oracle 也使用该 fixture；
+两步 loss 和红图回答仅验证输入输出链路。
 
 ## 1. 准备环境与版本
 
@@ -138,7 +202,8 @@ el checkpoint download "$CHECKPOINT" --output "$OUT/adapter" --json \
 下载应通过 CLI 的文件哈希校验，包含 `adapter_config.json` 与
 `adapter_model.safetensors`。保留回执中的基座版本与 producer Job/Trial 关联。
 `job get` 的 `training.cleanup_confirmed` 应为 `true`，再进入下一步。
-该 LoRA 是训练产物；当前基础模型推理 Recipe 不接受它作为输入。
+该 LoRA 是训练产物；本节固定的旧版基础模型推理 Recipe 不接受它作为输入。
+要评测训练产物，按前面的外部配置流程选择声明 Checkpoint 输入的推理 Recipe。
 
 ## 4. 基础模型文本与图片推理
 
@@ -201,47 +266,3 @@ el job get "$INFERENCE_JOB" --json > "$OUT/inference-final.json"
 - [Swift Qwen4 SFT Recipe](https://github.com/EnvLoop/envloop-recipe/tree/8bcaa394b1b3c9fae7b5522203db77d180729cb2/envloop_recipe/recipes/train/train-qwen4-35b-a3b-lora-sft-swift)
 - [vLLM Qwen4 推理 Recipe](https://github.com/EnvLoop/envloop-recipe/tree/8bcaa394b1b3c9fae7b5522203db77d180729cb2/envloop_recipe/recipes/inference/qwen4-35b-a3b-vllm)
 - [统一 Bash Runner](https://github.com/EnvLoop/EnvHub/blob/f1f57d18e6b7077a21e7d687b8382578d0b88ab5/runners/bash/runner.toml)
-
-## 6. 多图 MuirBench：基础模型与 LoRA 适配器的同口径评测
-
-上面各节只验证两步合成 SFT 与基础模型推理。本节给出真实评测工具：在固定 HF revision 的
-[MuirBench](https://huggingface.co/datasets/MUIRBENCH/MUIRBENCH)（CC-BY-4.0，
-revision `4c393cffc985c77d28de3b9045e2e5186920df80`）上比较基础模型与 LoRA。
-工具在 `solution/muirbench/`，评测与计分只依赖标准库。可在仓库根目录用
-`python -m pip install -e '.[muirbench]'` 安装预处理依赖。精确文本 token 计数需通过
-`--tokenizer-json` 指定固定模型 revision 的 `tokenizer-compat/tokenizer.json`；
-省略时按字符数估算，报告会记录所用方法。
-
-```bash
-M=tasks/train-qwen4-35b-a3b-lora-sft-swift-vllm/solution/muirbench
-python -I $M/prepare.py --plan                      # 离线查看固定参数
-python -I $M/prepare.py --output outputs/muirbench  # 下载固定 revision 的分片并生成资产
-```
-
-- **划分**：共享图片字节或 `counterpart_idx` 相连的题目归为一组，整组只进一个 split；
-  超过 10 题的组整体排除。固定种子下按任务分层得到 train 240 / dev 98 / test 200，并断言无组或图片跨 split。
-- **训练 Dataset 只含 train**：dev 的 SFT 格式记录在 `dev-eval/`，只能作为独立 `eval_dataset`，不进入梯度；
-  test 标签只写入 `private/test.labels.jsonl`，调参期间不得读取。
-- **主指标**：测试集选项字母精确匹配准确率，无效回复算错。同时报告绝对百分点和相对涨幅；
-  基线为 0 时相对涨幅为空，不得声称。`score.py` 提供按组的配对 bootstrap 区间。
-- **上下文长度**：图片重编码为最长边 640。图片 token 按固定 Qwen4 处理器规则
-  （patch 16 × merge 2，每图 +2 个标记）计算，文本计数方法见生成的 `report.json`；整体长度仍是估算，
-  没有运行远程处理器代码。结果：2–8 图/题，估计 prompt 约 200–2500 token（中位约 800–1000），
-  属于多图中等长度，**不是长上下文评测**，不要据此声称长上下文能力。
-- **训练模板**：`environment/muirbench.train.job.json`（`max_length` 8192，预算 5 美元，
-  步数等候选参数在提交时填写）。
-
-评测同一个推理 Job：
-
-```bash
-python -I $M/run_eval.py --job-id "$BASE_JOB" --requests outputs/muirbench/eval/dev.requests.jsonl \
-  --out outputs/preds/dev.base.jsonl
-python -I $M/score.py --labels outputs/muirbench/eval/dev.labels.jsonl \
-  --baseline outputs/preds/dev.base.jsonl --candidate outputs/preds/dev.cand.jsonl
-```
-
-`run_eval.py` 对基础模型与适配器使用同一份请求（temperature 0、max_tokens 16、关闭 thinking），
-适配器通过 `--model` 传入服务别名，并记录实际应答的模型名；服务模型在运行中变化、请求缺失会报错，
-失败请求记为错误而不是静默丢弃。适配器评测需要接受 `inputs.checkpoint` 的推理 Recipe
-（`environment/muirbench.inference.adapter.job.json`）。旧版本未声明该输入，使用前应核对所选
-Recipe 的参数声明；不能用基础模型的回答代替适配器结果。

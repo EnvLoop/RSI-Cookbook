@@ -36,7 +36,7 @@ Live scripts that accept `--env` (`local` / `staging` / `prod`) also accept `--e
 
 ## Harbor RSI Tasks
 
-- [Qwen4-35B-A3B multimodal training and inference](tasks/train-qwen4-35b-a3b-lora-sft-swift-vllm/README.md) ([`task.toml`](tasks/train-qwen4-35b-a3b-lora-sft-swift-vllm/task.toml)) prepares synthetic image-text data, runs Swift LoRA SFT, downloads its Checkpoint, and serves the base model with vLLM.
+- [Qwen4-35B-A3B multimodal training and inference](tasks/train-qwen4-35b-a3b-lora-sft-swift-vllm/README.md) ([`task.toml`](tasks/train-qwen4-35b-a3b-lora-sft-swift-vllm/task.toml)) configures external datasets and Swift LoRA SFT / vLLM requests, with caller-defined evaluation and a synthetic offline Oracle.
 - [Harbor Codex rollout](tasks/bench-codex-rollout-harbor/README.md) ([`task.toml`](tasks/bench-codex-rollout-harbor/task.toml)) prepares an external-model Profile, enables EnvHub ProxyHub, submits a Bench Job, verifies evaluation Artifacts and automatic trajectories, and exports per-call records.
 - [SFT data processing](tasks/sandbox-sft-data-process/README.md) ([`task.toml`](tasks/sandbox-sft-data-process/task.toml)) filters and normalizes synthetic conversation JSONL through `envloop/sft-data-process` and optional Qwen3.8-27B LLM Judge scoring.
 - [Swift text LoRA SFT](tasks/train-qwen35-0-8b-lora-sft-swift/README.md) ([`task.toml`](tasks/train-qwen35-0-8b-lora-sft-swift/task.toml)) publishes a synthetic OpenAI Dataset, runs Qwen3.5-0.8B on one Hopper GPU with the Swift trainer, and verifies per-step loss, adapter download, and GPU release.

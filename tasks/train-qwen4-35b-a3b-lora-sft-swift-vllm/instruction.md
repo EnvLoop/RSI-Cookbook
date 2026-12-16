@@ -2,6 +2,15 @@
 
 ## Objective
 
+Use external Dataset bindings, parameters, resources and budgets from `environment/workflow.example.json`
+with `solution/configure.py` for a reusable Qwen4 train/inference workflow. Dataset preparation,
+evaluation requests, labels and scoring belong to the caller's experiment. `solution/evaluate.py`
+collects predictions for arbitrary external chat requests without reading labels. Adapter evaluation
+requires an inference Recipe declaring `inputs.checkpoint`; pass the actual training Checkpoint and
+served adapter model alias. Resolve all generated requests through the public CLI before submission.
+
+The following synthetic fixture is the offline Harbor Oracle and a minimal connectivity check:
+
 Prepare synthetic multimodal image-text `envloop.dataset/v1` inputs and pinned `envloop.job/v2` Train and Inference specifications for `Qwen/Qwen4-35B-A3B` using the JobSpec templates in `/workspace/environment/` (`train.job.json` and `inference.job.json`). When authorized for live GPU execution, run two-step Swift LoRA SFT on `2 × H200`, verify Checkpoint download and GPU cleanup, serve base-model text and image inference on `1 × H200` with vLLM, and stop/confirm inference service release.
 
 ## Inputs & Environment Specs

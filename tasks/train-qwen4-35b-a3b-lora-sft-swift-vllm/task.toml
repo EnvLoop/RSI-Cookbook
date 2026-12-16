@@ -6,7 +6,7 @@ artifacts = [
 [task]
 name = "envloop/train-qwen4-35b-a3b-lora-sft-swift-vllm"
 version = "0.1.0"
-description = "Prepare synthetic multimodal image-text data, run Qwen4-35B-A3B Swift LoRA SFT, download the Checkpoint, and serve base-model text and image inference via vLLM."
+description = "Configure external datasets for Qwen4-35B-A3B Swift LoRA SFT and vLLM inference; collect predictions for caller-defined evaluation. Includes a synthetic offline Oracle."
 authors = [
   { name = "EnvLoop" },
 ]
