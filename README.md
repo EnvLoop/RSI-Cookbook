@@ -26,5 +26,3 @@ your project's platform rsi-agent. Both use the same public `el` CLI.
   verifies the adapter and GPU release.
 - [CaxWorld Swift LoRA](envloop_cookbook/caxworld_swift_lora/README.md) trains Qwen3.8-27B
   on desktop actions and compares next-action accuracy on held-out tasks.
-- [Xuanji data Swift LoRA](envloop_cookbook/xuanji_data/README.md) runs five epochs on
-  long text tool trajectories and measures the completion-only training loss.
