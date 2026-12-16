@@ -1,10 +1,18 @@
 [project]
 name = "envloop-cookbook"
 version = "0.1.0"
-description = "Add your description here"
+description = "Practical examples and tutorials for EnvLoop workflows"
 readme = "README.md"
 authors = [
     { name = "dengwx2026", email = "dengwx2026@gmail.com" }
 ]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "envloop-cli[asset]>=2.43.0",
+]
+
+[tool.pyrefly]
+preset = "strict"
+python-version = "3.12"
+project-includes = ["tutorials"]
+replace-imports-with-any = ["envloop", "envloop.*"]

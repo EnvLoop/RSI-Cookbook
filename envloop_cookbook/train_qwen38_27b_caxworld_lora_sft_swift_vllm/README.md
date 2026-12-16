@@ -9,7 +9,7 @@ place and reports counts, token lengths and PNG integrity, including assistant
 completions that contain text without a tool call.
 
 ```bash
-python examples/caxworld-swift-lora/dataset1.py \
+python envloop_cookbook/train_qwen38_27b_caxworld_lora_sft_swift_vllm/dataset1.py \
   --directory /path/to/dataset1 \
   --manifest /path/to/dataset1-source-manifest.json \
   --manifest /path/to/image-shard-manifest.json
@@ -78,7 +78,7 @@ pass. To request two H200s for an ablation, include the `H200:2` procurement
 cap in the inventory query and pass `--train-profile h200-2`.
 
 ```bash
-python examples/caxworld-swift-lora/dataset1.py \
+python envloop_cookbook/train_qwen38_27b_caxworld_lora_sft_swift_vllm/dataset1.py \
   --gpu-inventory /private/path/inventory.json --model-download-transport http \
   --train-recipe 'envloop/train-sft@<digest>' \
   --revision '<run-id>' > /private/path/train.json
@@ -94,7 +94,7 @@ at the published source revision importable (for example, via `PYTHONPATH`),
 and build a private replay request using the original validation data:
 
 ```bash
-python examples/caxworld-swift-lora/dataset1.py \
+python envloop_cookbook/train_qwen38_27b_caxworld_lora_sft_swift_vllm/dataset1.py \
   --directory /path/to/dataset1 --validation-row 16 \
   --served-model caxworld-lora --render-request /private/path/request.json
 ```
@@ -122,7 +122,7 @@ once per digest and leaves `norm1000` action labels intact. The demo still
 contains original-pixel cursor text in historical tool responses.
 
 ```bash
-python examples/caxworld-swift-lora/run.py --prepare-native \
+python envloop_cookbook/train_qwen38_27b_caxworld_lora_sft_swift_vllm/run.py --prepare-native \
   --source /path/to/bundle.tar --output outputs/caxworld-native-data
 ```
 
@@ -146,7 +146,7 @@ the original screenshot files for both models. Record its annotation SHA-256
 and per-image SHA-256. Use projects and Jobs covered by your inference budget.
 
 ```bash
-python examples/caxworld-swift-lora/grounding.py --confirm-paid \
+python envloop_cookbook/train_qwen38_27b_caxworld_lora_sft_swift_vllm/grounding.py --confirm-paid \
   --annotations /path/to/frozen-cases.json --images /path/to/screenshots \
   --base-job "$BASE_JOB" --base-model "$BASE_SERVED_NAME" \
   --lora-job "$LORA_JOB" --lora-model "$LORA_SERVED_NAME" \
@@ -179,7 +179,7 @@ export ENVLOOP_PROD_BASE_URL=https://api.envloop.ai
 export ENVLOOP_PROD_WORKSPACE_ID='<workspace-id>'
 export ENVLOOP_PROD_PROJECT_ID='<project-id>'
 # Set ENVLOOP_PROD_API_KEY from your secret store before running.
-python examples/caxworld-swift-lora/run.py \
+python envloop_cookbook/train_qwen38_27b_caxworld_lora_sft_swift_vllm/run.py \
   --env prod --output outputs/caxworld-swift-27b-prod --confirm-paid
 ```
 

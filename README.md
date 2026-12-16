@@ -6,30 +6,30 @@ that commit to your own EnvLoop project.
 
 ## Getting started
 
-Use Python 3.12+ and `envloop-cli[asset]`. Configure your project credentials in
-the environment, then follow an example with a local agent such as Codex or with
-your project's platform rsi-agent. Both use the same public `el` CLI.
+Use Python 3.12+ and install project dependencies (`envloop-cli[asset]>=2.43.0`) with `uv sync` or `python -m pip install -e .`.
+Configure your project credentials in the environment (or `uv run el auth login`),
+then start with the SDK tutorial or follow an end-to-end cookbook workflow using a local
+agent such as Codex or your project's platform rsi-agent.
+
+## Tutorials
+
+- [Hello EnvLoop Sandbox (Python SDK)](tutorials/README.md) runs [`tutorials/hello_envloop.py`](tutorials/hello_envloop.py)
+  through `envloop.Client.remote()` to execute a minimal `envloop/bash` Sandbox Hello World
+  Recipe, verify resource cleanup, and echo the captured runtime output.
 
 ## Examples
 
-- [Qwen4-35B-A3B multimodal training and inference](examples/qwen4-35b-a3b-train-infer/README.md)
+- [Qwen4-35B-A3B multimodal training and inference](envloop_cookbook/train_qwen4_35b_a3b_lora_sft_swift_vllm/README.md)
   publishes synthetic image-text data, runs Swift LoRA SFT, downloads its
   Checkpoint, and serves the base model with vLLM. Both Jobs inherit the Bash
   Runner's unified training/inference image.
-- [Harbor Codex rollout](examples/harbor-codex-rollout/README.md) publishes an
+- [Harbor Codex rollout](envloop_cookbook/bench_codex_rollout_harbor/README.md) publishes an
   external-model Profile, enables EnvHub ProxyHub, submits a Bench Job, verifies
   evaluation Artifacts and automatic trajectories, and exports per-call records.
-- [SFT data processing](examples/sft-data-process/README.md) shows how to filter
+- [SFT data processing](envloop_cookbook/sandbox_sft_data_process/README.md) shows how to filter
   synthetic JSONL, run a CPU Sandbox Job, and verify the published Dataset.
-- [PCB-Bench image-text SFT](examples/pcb-vlm-sft/README.md):
-  publish a multimodal training Dataset, run Qwen3.8-27B LoRA SFT, verify the
-  worker Checkpoint, and compare base and adapter inference on staging or local.
-- [Swift text LoRA SFT](examples/swift-sft/README.md) publishes a synthetic Dataset,
+- [Swift text LoRA SFT](envloop_cookbook/train_qwen35_0_8b_lora_sft_swift/README.md) publishes a synthetic Dataset,
   runs Qwen3.5-0.8B on one GPU through unified SFT with the Swift trainer, and
   verifies the adapter and GPU release.
-- [MMDU-45k multi-image SFT](examples/mmdu45k-vlm-sft/README.md) uses
-  Qwen3.8-27B and compares Base and LoRA on the same held-out long dialogues.
-- [CaxWorld Swift LoRA](examples/caxworld-swift-lora/README.md) trains Qwen3.8-27B
+- [CaxWorld Swift LoRA](envloop_cookbook/train_qwen38_27b_caxworld_lora_sft_swift_vllm/README.md) trains Qwen3.8-27B
   on desktop actions and compares next-action accuracy on held-out tasks.
-- [Xuanji data Swift LoRA](examples/xuanji-data/README.md) runs five epochs on
-  long text tool trajectories and measures the completion-only training loss.
