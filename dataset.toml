@@ -1,0 +1,26 @@
+schema = "envloop.dataset/v1"
+
+[dataset]
+name = "envloop/rsi-cookbook"
+version = "0.1.0"
+type = "environment"
+format = "harbor"
+description = "Harbor RSI tasks for preparing data, running evaluations, and building model training and inference workflows on EnvLoop."
+license = "Apache-2.0"
+taxonomy = [
+  "code/shell",
+  "cowork/analytics",
+  "cua/desktop",
+  "multimodal/vision",
+]
+
+[source]
+provider = "github"
+repository = "https://github.com/EnvLoop/RSI-Cookbook"
+commit = "84d57f60732cd037a511ea89a69660614b668de2"
+
+[splits.test]
+path = "tasks"
+
+[publication]
+private = true
