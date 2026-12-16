@@ -2,7 +2,11 @@
 
 基于官方基础推理 Recipe `envloop/inference-qwen38-27b-vllm`（基座 `Qwen/Qwen3.8-27B`，固定版本 `37561816e66b5b9153b1b64c10968c18c1e6f4a0`），在单卡 **1×H100**、关闭思考模式（`enable_thinking = false`）条件下，通过 5 轮 RSI 迭代将 C16 聚合输出吞吐从原始基线 **18.00 TPS** 提升至 **684.88 TPS**（提升 **38.0×**，超出 500 TPS 目标 **+37.0%**），同时 `quality_dev` 保持 **14/20** 零精度回退，累计实测 GPU 支出 **\$39.97**。
 
-完整的 5 轮演进、参数 diff、负向实验（`torch.compile mode 3` + 关 prefix caching 回退）与沉淀经验见 [`solution/rsi_loop/reports/performance.md`](solution/rsi_loop/reports/performance.md)。
+完整的 5 轮演进、参数 diff、负向实验（`torch.compile mode 3` + 关 prefix caching 回退）与沉淀经验见 [`solution/rsi_loop/reports/performance.md`](solution/rsi_loop/reports/performance.md)；可直接复用的最终 1×H100 参考 Recipe 声明位于 [`solution/recipe/recipe.toml`](solution/recipe/recipe.toml)。
+
+> **复现 vs 评测 Agent 自主优化**：
+> - **直接复现最优配置**：参考 [`solution/recipe/`](solution/recipe/README.md) 发布并提交 1×H100 Inference Job。
+> - **盲测 Agent 自主 RSI 能力**：执行 `python3 -m rsi_cookbook stage inference-qwen38-27b-no-thinking-500tps-vllm --blind` 隐藏 `solution/`，由 Agent 从官方基线 `envloop/inference-qwen38-27b-vllm` 独立探索优化路径。
 
 ## 1. 迭代成绩总览
 

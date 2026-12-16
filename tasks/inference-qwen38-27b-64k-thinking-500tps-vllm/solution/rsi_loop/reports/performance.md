@@ -21,6 +21,24 @@
 | **Iter 4** | 4×H100 (TP4) | Add native **MTP-2** (`num_speculative_tokens=2`, mean acceptance length **2.86**, draft acceptance **92.9%**) + **FlashAttention-4** native FP8 KV on SM90 | **157.86** | — *(still prefill-bound at ~12-15K tok/s FlashInfer GDN)* | — | 20/20 (100%) | \$31.19 |
 | **Iter 5** | 4×H100 (TP4) | **MTP-3** (`num_speculative_tokens=3`, mean acceptance length **3.68–3.72**, ~90% acceptance) + **`--gdn-prefill-backend triton`** (3× prefill jump: **~12K → 36–38K tok/s**) + `--language-model-only` + `max_num_batched_tokens=65536` | **599.71** | **`599.71 / 649.36 / 617.90`** *(mean **622.32**, wall **25.2s/rep**)* | **`127.84 / 311.48`** | **20/20 (100%)** | **\$9.84** |
 
+## Recipe Revision History (v1–v9)
+
+Across the 5 scored RSI iterations, the inference Recipe evolved through **9 immutable revisions (`v1`–`v9`)**. Revisions `v5`–`v8` were fast pre-benchmark topology and engine probes during Iter 5 that failed provider admission or engine-core handshake before serving traffic and were cancelled immediately at \$0 GPU spend before converging on `v9`:
+
+| Recipe Rev | Mapped Iter | Hardware / Topology | Key Delta | Outcome & Measured Result |
+| --- | --- | --- | --- | --- |
+| **v1** | Iter 1 | `1×H100` (TP1) | Baseline: BF16, `enforce_eager=true`, `max_num_seqs=1`, `max_model_len=65536`, `reasoning_parser=qwen3` | Scored baseline: **`6.09` min / `11.68` mean TPS** (`19/20` quality) |
+| **v2** | Iter 2 | `1×H100` (TP1) | Enable FP8 weights + FP8 KV + CUDA Graphs + `max_num_seqs=64` + chunked prefill + `async_scheduling` | Scored: **`43.33` TPS** (`20/20` quality; hit 1×H100 64K KV 5.34× concurrency wall) |
+| **v3** | Iter 3 | `4×H100` (TP4) | Scale `tensor_parallel_size: 1 → 4` to clear 64K KV capacity ceiling | Scored: valid reps `114.02 / 118.31 TPS`; Rep 3 hit 10s gateway resolve 503 → **`0.00` min** |
+| **v4** | Iter 4 | `4×H100` (TP4) | Add `speculative_config={method:"mtp", num_speculative_tokens:2}` + FA4 native FP8 KV on SM90 | Scored: **`157.86` TPS** (`2.86` mean accept len, `92.9%` accept; still FlashInfer GDN prefill-bound at ~12–15K tok/s) |
+| **v5** | Iter 5 (probe) | `4×2×H100` / `3×2×H100` multi-replica | Add `gdn_prefill_backend="triton"` + `language_model_only=true` | Provider `502502 REPLICA_SUBMIT_FAILED` during provisioning; cancelled at **\$0** |
+| **v6** | Iter 5 (probe) | — | Add `data_parallel_size` engine_args plumbing and `serve.py` validation (`tp * dp <= gpus`) | Schema/engine plumbing revision for single-node DP×TP test |
+| **v7** | Iter 5 (probe) | `8×H100` (`DP4×TP2`) | Default `data_parallel_size=4, tensor_parallel_size=2` on single 8-GPU node | Failed at `ApiServer_0` engine-core handshake (`memory_mb=131072 / shm_mb=1024`); cancelled at **\$0** |
+| **v8** | Iter 5 (probe) | `2×4×H100` multi-replica | Revert single-replica config to `TP4 / DP1` and probe 2-replica horizontal scaling | Provider `502502 REPLICA_SUBMIT_FAILED` during provisioning; cancelled at **\$0** |
+| **v9** | **Iter 5 (final)** | **`1×4×H100` (TP4, DP1)** | Single-replica `TP4` + FP8 + FP8 KV + FA4 + `gdn_prefill_backend="triton"` + `language_model_only=true` + `enable_prefix_caching=false` + `max_num_batched_tokens=65536` + **`MTP-3`** (`num_speculative_tokens: 2 → 3`) | **Winning run**: **`599.71 / 649.36 / 617.90 TPS`** (`mean 622.32`), `20/20` quality, **\$9.84** |
+
+> The winning `v9` Recipe declaration is packaged directly under `solution/recipe/` (`solution/recipe/recipe.toml`, `solution/recipe/entrypoint.sh`, `solution/recipe/README.md`) and persisted upstream in `EnvLoop/envloop-recipe` as `envloop/inference-qwen38-27b-64k-thinking-vllm-rsi-20261216`.
+
 ## Winning Parameter Diff (Iter 1 Baseline → Iter 5 4×H100)
 
 | Parameter | Iter 1 (Baseline) | Iter 5 (Winning 4×H100) | Mechanism & Measured Effect |

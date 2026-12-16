@@ -6,6 +6,18 @@
     "revision": "37561816e66b5b9153b1b64c10968c18c1e6f4a0"
   },
   "base_recipe": "envloop/inference-qwen38-27b-vllm@7742edd7574f26d5fe8bac2d9c4108d0d01be63ba481c39c883c570b6e40ae9c",
+  "persisted_platform_recipe": "envloop/inference-qwen38-27b-64k-thinking-vllm-rsi-20261216",
+  "recipe_revisions": [
+    {"revision": "v1", "iteration": 1, "topology": "1x H100 (TP1)", "delta": "BF16 baseline, enforce_eager=true, max_num_seqs=1, 64K + thinking", "outcome": "scored_6.09_tps"},
+    {"revision": "v2", "iteration": 2, "topology": "1x H100 (TP1)", "delta": "FP8 weights + FP8 KV + CUDA Graphs + max_num_seqs=64", "outcome": "scored_43.33_tps_kv_capped"},
+    {"revision": "v3", "iteration": 3, "topology": "4x H100 (TP4)", "delta": "tensor_parallel_size 1 -> 4", "outcome": "valid_114.02_118.31_rep3_gateway_503"},
+    {"revision": "v4", "iteration": 4, "topology": "4x H100 (TP4)", "delta": "MTP-2 + FA4 native FP8 KV on SM90", "outcome": "scored_157.86_tps_gdn_prefill_bound"},
+    {"revision": "v5", "iteration": 5, "topology": "4x2x H100 / 3x2x H100", "delta": "gdn_prefill_backend=triton + language_model_only=true", "outcome": "provider_replica_submit_failed_0usd"},
+    {"revision": "v6", "iteration": 5, "topology": "plumbing", "delta": "data_parallel_size engine_args plumbing and tp*dp validation", "outcome": "plumbing_revision"},
+    {"revision": "v7", "iteration": 5, "topology": "8x H100 (DP4xTP2)", "delta": "data_parallel_size=4, tensor_parallel_size=2", "outcome": "apiserver0_handshake_failed_0usd"},
+    {"revision": "v8", "iteration": 5, "topology": "2x4x H100", "delta": "revert to TP4/DP1 for 2-replica horizontal test", "outcome": "provider_replica_submit_failed_0usd"},
+    {"revision": "v9", "iteration": 5, "topology": "1x4x H100 (TP4, DP1)", "delta": "single-replica TP4 + FP8 + FP8 KV + FA4 + gdn_prefill_backend=triton + language_model_only=true + MTP-3", "outcome": "scored_599.71_min_622.32_mean_tps"}
+  ],
   "hardware_best": {
     "gpus": 4,
     "gpu_type": "H100",

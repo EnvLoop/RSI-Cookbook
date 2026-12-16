@@ -2,7 +2,11 @@
 
 在真实长上下文与推理链负载下，短上下文 / 共享前缀的优化经验往往会失效。本任务针对 `Qwen/Qwen3.8-27B`（固定版本 `37561816e66b5b9153b1b64c10968c18c1e6f4a0`）建立严格的 **真 64K 上下文（32K–60K prompt tokens）+ `enable_thinking = true` + 100% 冷前缀零缓存命中** 冻结评测协议，经过 5 轮 RSI 迭代，仅用**单副本 4×H100** 将 C16 聚合输出吞吐从基线 **6.09 TPS** 推升至 **599.71 / 649.36 / 617.90 TPS**（最小值 **599.71 TPS**，均值 **622.32 TPS**，较基线提升 **98.4×**），同时 `quality_dev` 达到 **20/20（100%）** 零精度回退，单轮实测费用仅 **\$9.84**（全流程已记录支出 **\$97.43 / \$100.00**）。
 
-完整的 5 轮演进、底层瓶颈拆解（KV Cache 上限、FlashAttention-4 原生 FP8 KV、Triton GDN prefill 3× 突破、MTP-2 vs MTP-3、多副本/单机 8 卡工程复盘与网关 10s resolve 503 诊断）见 [`solution/rsi_loop/reports/performance.md`](solution/rsi_loop/reports/performance.md)。
+完整的 5 轮演进、**v1–v9 完整 Recipe 修订表**与底层瓶颈拆解（KV Cache 上限、FlashAttention-4 原生 FP8 KV、Triton GDN prefill 3× 突破、MTP-2 vs MTP-3、多副本/单机 8 卡工程复盘与网关 10s resolve 503 诊断）见 [`solution/rsi_loop/reports/performance.md`](solution/rsi_loop/reports/performance.md)；可直接复用的最终 v9 参考 Recipe 声明位于 [`solution/recipe/recipe.toml`](solution/recipe/recipe.toml)（并已固化至平台 `EnvLoop/envloop-recipe` 的 `envloop/inference-qwen38-27b-64k-thinking-vllm-rsi-20261216`）。
+
+> **复现 vs 评测 Agent 自主优化**：
+> - **直接复现最优配置**（无需重跑 9 轮 Recipe 探索）：直接使用 [`solution/recipe/`](solution/recipe/README.md) 或 `EnvLoop/envloop-recipe` 中已固化的 `envloop/inference-qwen38-27b-64k-thinking-vllm-rsi-20261216` 发布并提交 `4×H100` Inference Job。
+> - **盲测 Agent 自主 RSI 能力**：执行 `python3 -m rsi_cookbook stage inference-qwen38-27b-64k-thinking-500tps-vllm --blind` 隐藏 `solution/`，由 Agent 从官方基线 `envloop/inference-qwen38-27b-vllm` 独立探索优化路径。
 
 ## 1. 迭代成绩总览
 
