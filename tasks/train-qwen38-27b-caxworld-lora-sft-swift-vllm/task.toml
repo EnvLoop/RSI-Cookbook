@@ -1,0 +1,52 @@
+schema_version = "1.4"
+artifacts = [
+  { source = "/output", destination = "caxworld-sft" },
+]
+
+[task]
+name = "envloop/train-qwen38-27b-caxworld-lora-sft-swift-vllm"
+version = "0.1.0"
+description = "Train Qwen3.8-27B on CaxWorld desktop-action multimodal trajectories with Swift LoRA SFT and evaluate Base vs LoRA via vLLM."
+authors = [
+  { name = "EnvLoop" },
+]
+keywords = ["rsi", "caxworld", "computer-use", "qwen3.8-27b", "swift", "vllm", "lora"]
+
+[metadata]
+difficulty = "hard"
+taxonomy = ["cua/desktop/gui-session"]
+rsi_domain = "ai-model"
+
+[environment]
+os = "linux"
+cpus = 2
+memory_mb = 4096
+storage_mb = 20480
+gpus = 0
+build_timeout_sec = 300.0
+network_mode = "public"
+
+[agent]
+timeout_sec = 7200.0
+
+[verifier]
+timeout_sec = 180.0
+environment_mode = "separate"
+
+[rsi_loop]
+schema_version = "rsi-loop.task/v1"
+job_types = ["train", "inference"]
+runner = "envloop/bash"
+recipes = ["envloop/train-sft", "envloop/qwen38-27b-vlm"]
+spec_templates = ["environment/assets.toml"]
+
+[rsi_loop.compute]
+cpus = 64
+memory_mb = 524288
+storage_mb = 524288
+gpus = 8
+gpu_types = ["H200", "H100"]
+
+[rsi_loop.budget]
+deadline_sec = 86400
+max_cost_usd = 44.0

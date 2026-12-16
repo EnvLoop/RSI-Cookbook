@@ -1,0 +1,58 @@
+schema_version = "1.4"
+artifacts = [
+  { source = "/output", destination = "qwen4-mm" },
+]
+
+[task]
+name = "envloop/train-qwen4-35b-a3b-lora-sft-swift-vllm"
+version = "0.1.0"
+description = "Prepare synthetic multimodal image-text data, run Qwen4-35B-A3B Swift LoRA SFT, download the Checkpoint, and serve base-model text and image inference via vLLM."
+authors = [
+  { name = "EnvLoop" },
+]
+keywords = ["rsi", "multimodal", "qwen4", "lora", "sft", "swift", "vllm"]
+
+[metadata]
+difficulty = "hard"
+taxonomy = ["multimodal/vision/image-doc"]
+rsi_domain = "ai-model"
+
+[environment]
+os = "linux"
+cpus = 2
+memory_mb = 4096
+storage_mb = 20480
+gpus = 0
+build_timeout_sec = 300.0
+network_mode = "public"
+
+[agent]
+timeout_sec = 7200.0
+
+[verifier]
+timeout_sec = 180.0
+environment_mode = "separate"
+
+[rsi_loop]
+schema_version = "rsi-loop.task/v1"
+job_types = ["train", "inference"]
+runner = "envloop/bash"
+recipes = [
+  "envloop/train-qwen4-35b-a3b-lora-sft-swift",
+  "envloop/inference-qwen4-35b-a3b-vllm",
+]
+spec_templates = [
+  "environment/train.job.json",
+  "environment/inference.job.json",
+]
+
+[rsi_loop.compute]
+cpus = 32
+memory_mb = 393216
+storage_mb = 524288
+gpus = 2
+gpu_types = ["H200"]
+
+[rsi_loop.budget]
+deadline_sec = 3600
+max_cost_usd = 30.0
