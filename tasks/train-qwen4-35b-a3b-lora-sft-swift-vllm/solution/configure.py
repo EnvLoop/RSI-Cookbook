@@ -46,11 +46,15 @@ def render_requests(config: dict[str, Any], environment: Path, checkpoint: str |
         for field, value in settings.items():
             if field == 'recipe':
                 continue
+            if field == 'budget' and value is None:
+                spec.pop('budget', None)
+                continue
             supplied = object_value(value, f'{kind}.{field}')
             spec[field] = deepcopy(supplied) if field == 'inputs' else {**spec.get(field, {}), **supplied}
-        budget = spec['budget'].get('max_cost_usd')
-        if isinstance(budget, bool) or not isinstance(budget, (int, float)) or not math.isfinite(budget) or budget <= 0:
-            raise ValueError(f'{kind}.budget.max_cost_usd must be finite and positive')
+        if 'budget' in spec:
+            budget = spec['budget'].get('max_cost_usd')
+            if isinstance(budget, bool) or not isinstance(budget, (int, float)) or not math.isfinite(budget) or budget <= 0:
+                raise ValueError(f'{kind}.budget.max_cost_usd must be finite and positive')
         request['request_id'] = f'qwen4-{run_id}-{kind}'
         requests[f'{kind}-request.json'] = request
 

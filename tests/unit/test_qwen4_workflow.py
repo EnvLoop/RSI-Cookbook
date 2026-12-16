@@ -73,6 +73,15 @@ def test_adapter_uses_actual_checkpoint_and_a_separate_request(workflow):
     assert 'inputs' not in baseline['spec']
 
 
+def test_explicit_null_removes_inherited_job_budgets(workflow):
+    workflow['train']['budget'] = None
+    workflow['inference']['budget'] = None
+    requests = configure.render_requests(workflow, TASK / 'environment',
+                                         'envloop://checkpoints/example/adapter@v1')
+    assert len(requests) == 3
+    assert all('budget' not in request['spec'] and 'budget' not in request for request in requests.values())
+
+
 @pytest.mark.parametrize('change', ['missing_dataset', 'bad_digest', 'empty_split', 'typo', 'negative_budget', 'nan_budget'])
 def test_invalid_external_configuration_is_rejected(workflow, change):
     if change == 'missing_dataset':

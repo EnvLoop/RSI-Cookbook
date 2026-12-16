@@ -36,6 +36,10 @@ el job resolve --spec "$OUT/requests/inference-request.json" --json
 - `inference.params`、`inference.resources`、`inference.scaling`、`inference.budget`：推理参数、资源、副本与费用上限。
   未覆盖字段继承 [train.job.json](environment/train.job.json) 和 [inference.job.json](environment/inference.job.json)。
 
+已获授权的不设费用上限实验可将 `train.budget` 和 `inference.budget` 显式设为 `null`，
+生成的请求将完全省略该 Job 的 `budget` 字段，适配器请求也继承此选择。
+不使用 `0`、无穷值或大额数字代替取消上限；省略配置项仍继承模板预算。
+
 准备好请求后按第 3–5 节的公共 CLI 流程提交、检查终态、读取 Checkpoint 与确认资源释放。
 训练命令使用 `"$OUT/requests/train-request.json"`，基础模型推理使用
 `"$OUT/requests/inference-request.json"`，无需运行合成数据生成器。
