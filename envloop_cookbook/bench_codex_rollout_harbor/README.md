@@ -26,7 +26,7 @@ Profile 版本、模型 ID 和有效参数。相同模型名不代表相同工�
 ```bash
 python -m pip install 'envloop-cli[asset]'
 el --version
-python envloop_cookbook/harbor_codex_rollout/prepare.py --plan
+python envloop_cookbook/bench_codex_rollout_harbor/prepare.py --plan
 ```
 
 从 cookbook Git checkout 根执行下文命令。生成文件保存在已忽略的 `outputs/` 下。
@@ -129,14 +129,14 @@ workspace 路径只表达命名约定，不提供权限隔离。
 
 ```bash
 mkdir -p outputs/harbor-codex
-cp envloop_cookbook/harbor_codex_rollout/settings.example.toml outputs/harbor-codex/settings.toml
+cp envloop_cookbook/bench_codex_rollout_harbor/settings.example.toml outputs/harbor-codex/settings.toml
 ```
 
 编辑 `outputs/harbor-codex/settings.toml` 后：
 
 ```bash
 el runner get 'envloop/harbor@YOUR_PUBLISHED_40_HEX_COMMIT' --json
-python envloop_cookbook/harbor_codex_rollout/prepare.py \
+python envloop_cookbook/bench_codex_rollout_harbor/prepare.py \
   --config outputs/harbor-codex/settings.toml \
   --output outputs/harbor-codex/run-001
 ```
@@ -271,7 +271,7 @@ Trial 成功后 Job 仍可能因发布失败而失败；上传回执和 Record r
 使用 Artifact 下载回执中 `proxyhub/trajectory.jsonl` 的**实际本地路径**：
 
 ```bash
-python envloop_cookbook/harbor_codex_rollout/to_record.py \
+python envloop_cookbook/bench_codex_rollout_harbor/to_record.py \
   --input /path/from/download/receipt/proxyhub/trajectory.jsonl \
   --job-id "$JOB_ID" --trial-id "$TRIAL_ID" \
   --name example/harbor-codex-record --version 1 \
