@@ -1,4 +1,0 @@
-[assets]
-runner = "envloop://runners/envloop/bash@bb4796970afb34ea5b4b62eaca2bbbb8bca9c41f"
-train = "envloop://recipes/envloop/train-vlm-sft@3b612fc0365211bccc9a781be7d9cd6e0f01bf034fed17bfa74f67173db3fbc8"
-inference = "envloop://recipes/envloop/qwen38-27b-vlm@ce87c9955b283fb58574bccd4566a0338a438e39ca96a4de0abd1de5edd956df"
