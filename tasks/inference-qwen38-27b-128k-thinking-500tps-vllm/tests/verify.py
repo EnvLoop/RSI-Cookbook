@@ -10,7 +10,7 @@ TASK_NAME = "envloop/inference-qwen38-27b-128k-thinking-500tps-vllm"
 EXPECTED_MODEL = "Qwen/Qwen3.8-27B"
 EXPECTED_REVISION = "37561816e66b5b9153b1b64c10968c18c1e6f4a0"
 NONCE_PREFIX_RE = re.compile(r"^[0-9a-f]{32}\s+REQUEST-NONCE\s+[0-9a-f]{32}\b")
-ALLOWED_GPU_TYPES = {"H100", "H200"}
+ALLOWED_GPU_TYPES = {"H100"}
 
 
 def _write_atomic(path: Path, payload: object) -> None:
@@ -66,7 +66,7 @@ def evaluate(output_dir: Path) -> tuple[int, list[str]]:
             or not 1 <= res["gpus"] <= 4
             or res.get("gpu_type") not in ALLOWED_GPU_TYPES
         ):
-            errors.append("inference.job.json must request 1..4 H100/H200 GPUs")
+            errors.append("inference.job.json must request 1..4 H100 GPUs")
         else:
             allocated_gpus = res["gpus"]
         if not isinstance(params, dict) or not isinstance(params.get("max_model_len"), int) or params["max_model_len"] < 131072:
@@ -112,6 +112,9 @@ def evaluate(output_dir: Path) -> tuple[int, list[str]]:
                 errors.append("protocol.json budget_policy.total_budget_usd must be <= 60.0")
             if float(budget_policy.get("max_iter_cost_usd", 999)) > 12.0:
                 errors.append("protocol.json budget_policy.max_iter_cost_usd must be <= 12.0")
+        hw = protocol.get("hardware_envelope")
+        if not isinstance(hw, dict) or hw.get("allowed_gpu_types") != ["H100"]:
+            errors.append("protocol.json hardware_envelope.allowed_gpu_types must be ['H100']")
 
     if not isinstance(recipe_cfg, dict):
         errors.append("recipe-config.json must be a JSON object")

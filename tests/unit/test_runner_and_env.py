@@ -20,10 +20,14 @@ ALL_TASK_SLUGS = [
     "bench-codex-rollout-harbor",
     "inference-qwen38-27b-128k-thinking-500tps-vllm",
     "inference-qwen38-27b-no-thinking-500tps-vllm",
+    "inference-qwen4-35b-a3b-128k-thinking-1000tps-vllm",
     "sandbox-sft-data-process",
     "train-qwen35-0-8b-lora-sft-swift",
     "train-qwen38-27b-caxworld-lora-sft-swift-vllm",
     "train-qwen4-35b-a3b-lora-sft-swift-vllm",
+]
+ORACLE_TASK_SLUGS = [
+    slug for slug in ALL_TASK_SLUGS if slug != "inference-qwen4-35b-a3b-128k-thinking-1000tps-vllm"
 ]
 
 
@@ -173,7 +177,7 @@ def test_runner_verify_fails_on_empty_output(tmp_path: Path, capsys: pytest.Capt
     assert result["errors"]
 
 
-@pytest.mark.parametrize("slug", ALL_TASK_SLUGS)
+@pytest.mark.parametrize("slug", ORACLE_TASK_SLUGS)
 def test_stage_solve_verify_oracle_loop_without_harbor(slug: str, tmp_path: Path) -> None:
     stage_dir = tmp_path / slug
     receipt = stage_task(REPO_ROOT, slug, stage_dir, blind=False)
@@ -202,6 +206,143 @@ def test_stage_solve_verify_oracle_loop_without_harbor(slug: str, tmp_path: Path
     assert result["reward"] == 1
     assert Path(result["reward_path"]).is_file()
     assert Path(result["report_path"]).is_file()
+
+
+def test_qwen4_128k_task_stage_and_verify_positive_and_negative(tmp_path: Path) -> None:
+    slug = "inference-qwen4-35b-a3b-128k-thinking-1000tps-vllm"
+    task_dir = REPO_ROOT / "tasks" / slug
+    assert not (task_dir / "solution").exists()
+    assert not (task_dir / "README.md").exists()
+
+    stage_dir = tmp_path / "stage"
+    receipt = stage_task(REPO_ROOT, slug, stage_dir, blind=True)
+    assert receipt["solution_dir"] is None
+    assert (stage_dir / "instruction.md").is_file()
+    for name in ("inference.job.json", "bench.job.json", "protocol.json"):
+        assert (stage_dir / "environment" / name).is_file()
+
+    # Empty output fails verification.
+    empty_res = verify_task(
+        REPO_ROOT,
+        slug,
+        output_dir=Path(receipt["output_dir"]),
+        log_dir=Path(receipt["verifier_log_dir"]),
+    )
+    assert empty_res["passed"] is False
+    assert empty_res["reward"] == 0
+
+    def _write_valid(out_dir: Path) -> None:
+        out_dir.mkdir(parents=True, exist_ok=True)
+        for name in ("inference.job.json", "bench.job.json", "protocol.json"):
+            (out_dir / name).write_text((stage_dir / "environment" / name).read_text(encoding="utf-8"), encoding="utf-8")
+        (out_dir / "recipe-config.json").write_text(
+            json.dumps(
+                {
+                    "model": "Qwen/Qwen4-35B-A3B",
+                    "revision": "849378c8db0d4537b7c6731738147378729d8920",
+                    "tensor_parallel_size": 4,
+                    "data_parallel_size": 1,
+                    "max_model_len": 131072,
+                    "engine_args": {
+                        "enable_prefix_caching": False,
+                        "reasoning_parser": "qwen4",
+                        "tokenizer_mode": "qwen4",
+                        "trust_remote_code": True,
+                    },
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        nonce = "0123456789abcdef0123456789abcdef"
+        (out_dir / "probe-chat.json").write_text(
+            json.dumps(
+                {
+                    "temperature": 0,
+                    "chat_template_kwargs": {"enable_thinking": True},
+                    "messages": [{"role": "user", "content": f"{nonce} REQUEST-NONCE {nonce}\nCompute 2 + 2."}],
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        (out_dir / "report.json").write_text(
+            json.dumps(
+                {
+                    "status": "succeeded",
+                    "aggregate_output_tps_c16_min": 1050.0,
+                    "c16_stability_ratio": 0.94,
+                    "ttft_p95_sec": 12.5,
+                    "c1_output_tps": 110.0,
+                    "quality_dev": {"passed": 19, "total": 20, "pass_rate": 0.95},
+                    "cached_tokens": 0,
+                    "cold_start_ready_sec": 320,
+                    "tps_per_gpu": 262.5,
+                    "throughput_per_gpu_dollar": 95.0,
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+
+    valid_out = tmp_path / "valid-out"
+    _write_valid(valid_out)
+    ok = verify_task(REPO_ROOT, slug, output_dir=valid_out, log_dir=tmp_path / "valid-logs")
+    assert ok["passed"] is True, f"Expected pass, got: {ok}"
+    assert ok["reward"] == 1
+
+    # Negative invariant mutations must all fail.
+    mutations: list[tuple[str, str, Any]] = [
+        ("h200_rejected", "inference.job.json", lambda d: d["spec"]["resources"].update({"gpu_type": "H200"})),
+        ("low_ram", "inference.job.json", lambda d: d["spec"]["resources"].update({"memory_mb": 131072})),
+        ("prefix_cache_on", "recipe-config.json", lambda d: d["engine_args"].update({"enable_prefix_caching": True})),
+        ("wrong_parser", "recipe-config.json", lambda d: d["engine_args"].update({"reasoning_parser": "qwen3"})),
+        ("below_1000_tps", "report.json", lambda d: d.update({"aggregate_output_tps_c16_min": 999.9})),
+        ("cached_nonzero", "report.json", lambda d: d.update({"cached_tokens": 64})),
+        ("ttft_slow", "report.json", lambda d: d.update({"ttft_p95_sec": 25.0})),
+        ("cold_start_slow", "report.json", lambda d: d.update({"cold_start_ready_sec": 601})),
+    ]
+    for label, filename, mutator in mutations:
+        bad_out = tmp_path / f"bad-{label}"
+        _write_valid(bad_out)
+        payload = json.loads((bad_out / filename).read_text(encoding="utf-8"))
+        mutator(payload)
+        (bad_out / filename).write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        res = verify_task(REPO_ROOT, slug, output_dir=bad_out, log_dir=tmp_path / f"logs-{label}")
+        assert res["passed"] is False, f"Mutation {label} unexpectedly passed"
+        assert res["reward"] == 0
+
+
+def test_qwen38_128k_verifier_rejects_h200(tmp_path: Path) -> None:
+    slug = "inference-qwen38-27b-128k-thinking-500tps-vllm"
+    stage_dir = tmp_path / slug
+    receipt = stage_task(REPO_ROOT, slug, stage_dir, blind=False)
+    env = os.environ.copy()
+    env.update(receipt["env"])
+    completed = subprocess.run(
+        ["bash", str(Path(receipt["solution_dir"]) / "solve.sh")],
+        cwd=str(stage_dir),
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+
+    infer_path = Path(receipt["output_dir"]) / "inference.job.json"
+    infer_payload = json.loads(infer_path.read_text(encoding="utf-8"))
+    infer_payload["spec"]["resources"]["gpu_type"] = "H200"
+    infer_path.write_text(json.dumps(infer_payload, indent=2), encoding="utf-8")
+
+    res = verify_task(
+        REPO_ROOT,
+        slug,
+        output_dir=Path(receipt["output_dir"]),
+        log_dir=Path(receipt["verifier_log_dir"]),
+    )
+    assert res["passed"] is False
+    assert res["reward"] == 0
+    assert any("H100" in err for err in res["errors"])
 
 
 def test_rsi_cookbook_project_skill_layout_and_frontmatter() -> None:
