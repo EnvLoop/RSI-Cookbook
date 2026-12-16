@@ -8,7 +8,7 @@ adapter download and per-step loss, and confirms GPU release in `report.json`.
 Use Python 3.12+ and install `envloop-cli[asset]`. Start with the offline plan.
 
 ```sh
-python examples/swift-sft/run.py --plan
+python envloop-cookbook/swift-sft/run.py --plan
 ```
 
 Copy `assets.example.toml` and fill in the full Bash Runner commit and the
@@ -33,14 +33,14 @@ configured environment and does not start services or add billing credit.
 Check access and pinned asset readiness before submitting a Job.
 
 ```sh
-python examples/swift-sft/run.py --env local --config /path/to/assets.toml \
+python envloop-cookbook/swift-sft/run.py --env local --config /path/to/assets.toml \
   --check --output outputs/swift-preflight
 ```
 
 Run the full workflow into a fresh output directory with an explicit budget.
 
 ```sh
-python examples/swift-sft/run.py --env local --config /path/to/assets.toml \
+python envloop-cookbook/swift-sft/run.py --env local --config /path/to/assets.toml \
   --confirm-paid --max-cost-usd 10 --output outputs/swift-sft
 ```
 

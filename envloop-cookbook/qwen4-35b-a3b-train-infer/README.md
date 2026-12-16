@@ -56,7 +56,7 @@ assistant loss 与产物保存。图片为本地生成的 256 × 256 PNG，不�
 Dataset 使用有序 `prompt` / `completion` 图片文本格式，声明为 `jsonl`。
 
 ```bash
-EXAMPLE=examples/qwen4-35b-a3b-train-infer
+EXAMPLE=envloop-cookbook/qwen4-35b-a3b-train-infer
 OUT="outputs/qwen4-$(date +%Y%m%d-%H%M%S)"
 python "$EXAMPLE/prepare.py" --output "$OUT"
 RUN=$(jq -er '.dataset.version' "$OUT/dataset.json")

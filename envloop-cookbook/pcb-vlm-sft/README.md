@@ -54,13 +54,13 @@ Check API access and exact asset versions from the repository root. This check
 does not submit Jobs.
 
 ```bash
-python examples/pcb-vlm-sft/run.py --env staging --check --output outputs/pcb-preflight
+python envloop-cookbook/pcb-vlm-sft/run.py --env staging --check --output outputs/pcb-preflight
 ```
 
 Run the complete workflow using a fresh output directory.
 
 ```bash
-python examples/pcb-vlm-sft/run.py \
+python envloop-cookbook/pcb-vlm-sft/run.py \
   --env staging \
   --pcb-source outputs/PCB-Bench \
   --confirm-paid \
@@ -88,9 +88,9 @@ versions. The PCB-Bench Git checkout supplies the held-out questions and their
 board images for scoring.
 
 ```bash
-python examples/pcb-vlm-sft/run.py --env prod --config pcb-prod.toml \
+python envloop-cookbook/pcb-vlm-sft/run.py --env prod --config pcb-prod.toml \
   --check --output outputs/pcb-prod-preflight
-python examples/pcb-vlm-sft/run.py --env prod --config pcb-prod.toml \
+python envloop-cookbook/pcb-vlm-sft/run.py --env prod --config pcb-prod.toml \
   --pcb-source outputs/PCB-Bench --confirm-paid --max-cost-usd 50 \
   --output outputs/pcb-prod
 ```
@@ -107,7 +107,7 @@ image must include Swift. Set `UNIFIED_IMAGE` to its full image reference.
 
 ```bash
 for trainer in trl swift; do
-  python examples/pcb-vlm-sft/run.py --env prod --config pcb-prod.toml \
+  python envloop-cookbook/pcb-vlm-sft/run.py --env prod --config pcb-prod.toml \
     --pcb-source outputs/PCB-Bench --model qwen35-4b --trainer "$trainer" \
     --image "$UNIFIED_IMAGE" --train-only --max-steps 4 --confirm-paid \
     --max-cost-usd 10 --output "outputs/pcb-prod-$trainer" || exit
@@ -133,7 +133,7 @@ training Recipe. The 4B run uses the same PCB-Bench board split, rank-16 LoRA,
 120 training steps and held-out F1 threshold as the 27B run.
 
 ```bash
-python examples/pcb-vlm-sft/run.py --env local --model qwen35-4b \
+python envloop-cookbook/pcb-vlm-sft/run.py --env local --model qwen35-4b \
   --config pcb-4b-local.toml --confirm-paid --output outputs/pcb-qwen35-4b
 ```
 

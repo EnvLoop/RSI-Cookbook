@@ -105,7 +105,7 @@ class Workflow:
         raw = (EXAMPLE / 'records.jsonl').read_bytes()
         commit = subprocess.check_output(['git', '-C', str(EXAMPLE), 'rev-parse', 'HEAD'], text=True).strip()
         committed = subprocess.check_output([
-            'git', '-C', str(EXAMPLE), 'show', f'{commit}:examples/swift-sft/records.jsonl',
+            'git', '-C', str(EXAMPLE), 'show', f'{commit}:envloop-cookbook/swift-sft/records.jsonl',
         ])
         if committed != raw:
             raise ValueError('Dataset bytes must match the Git commit')

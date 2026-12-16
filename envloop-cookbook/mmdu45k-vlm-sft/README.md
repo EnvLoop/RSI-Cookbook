@@ -37,7 +37,7 @@ releases its resources and settles its usage estimate.
 export ENVLOOP_PROD_BASE_URL=https://api.envloop.ai
 export ENVLOOP_PROD_WORKSPACE_ID='<workspace-id>'
 export ENVLOOP_PROD_PROJECT_ID='<project-id>'
-python examples/mmdu45k-vlm-sft/run.py \
+python envloop-cookbook/mmdu45k-vlm-sft/run.py \
   --env prod --source "$source_dir" --output outputs/mmdu-27b-prod \
   --confirm-paid
 ```
