@@ -1,12 +1,12 @@
 """Offline workflow checks with synthetic assets and a public CLI test double."""
 from __future__ import annotations
 
-from copy import deepcopy
 import importlib.util
 import json
-from pathlib import Path
 import subprocess
 import sys
+from copy import deepcopy
+from pathlib import Path
 
 import pytest
 

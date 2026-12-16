@@ -16,6 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
+
 def read_jsonl(path: str) -> list[dict[str, Any]]:
     with open(path, encoding='utf-8') as stream:
         return [json.loads(line) for line in stream if line.strip()]
