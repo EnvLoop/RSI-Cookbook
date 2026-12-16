@@ -6,9 +6,16 @@ that commit to your own EnvLoop project.
 
 ## Getting started
 
-Use Python 3.12+ and `envloop-cli[asset]`. Configure your project credentials in
-the environment, then follow an example with a local agent such as Codex or with
-your project's platform rsi-agent. Both use the same public `el` CLI.
+Use Python 3.12+ and install project dependencies (`envloop-cli[asset]>=2.43.0`) with `uv sync` or `python -m pip install -e .`.
+Configure your project credentials in the environment (or `uv run el auth login`),
+then start with the SDK tutorial or follow an end-to-end cookbook workflow using a local
+agent such as Codex or your project's platform rsi-agent.
+
+## Tutorials
+
+- [Hello EnvLoop Sandbox (Python SDK)](tutorials/README.md) runs [`tutorials/hello_envloop.py`](tutorials/hello_envloop.py)
+  through `envloop.Client.remote()` to execute a minimal `envloop/bash` Sandbox Hello World
+  Recipe, verify resource cleanup, and echo the captured runtime output.
 
 ## Examples
 

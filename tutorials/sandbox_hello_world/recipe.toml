@@ -1,0 +1,16 @@
+schema_version = "envloop.recipe/v3"
+
+[recipe]
+name = "cookbook/sandbox-hello-world"
+types = ["sandbox"]
+
+[runner]
+name = "envloop/bash"
+abi = "envloop.recipe/1"
+
+[source]
+repository = "https://github.com/envloop-cookbook/envloop-cookbook-Inference"
+paths = ["tutorials/sandbox_hello_world/entrypoint.sh"]
+
+[params]
+message = { type = "string", default = "Hello from EnvLoop sandbox!", description = "Message echoed to the Sandbox Job runtime log." }
