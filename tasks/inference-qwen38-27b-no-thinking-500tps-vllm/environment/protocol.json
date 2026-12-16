@@ -1,0 +1,33 @@
+{
+  "schema": "rsi-cookbook.serving-protocol/v1",
+  "task": "envloop/inference-qwen38-27b-no-thinking-500tps-vllm",
+  "model": {
+    "id": "Qwen/Qwen3.8-27B",
+    "revision": "37561816e66b5b9153b1b64c10968c18c1e6f4a0"
+  },
+  "thinking_policy": {
+    "enable_thinking": false,
+    "mode": "no-thinking"
+  },
+  "concurrencies": [1, 4, 16],
+  "primary_metric": "aggregate_output_tps_c16",
+  "acceptance_tps": 500.0,
+  "quality_dev": {
+    "items": 20,
+    "baseline_passed": 14,
+    "min_passed": 14
+  },
+  "sampling": {
+    "temperature": 0,
+    "seed": 17,
+    "stream": true,
+    "stream_options": {
+      "include_usage": true
+    }
+  },
+  "hardware_target": {
+    "gpus": 1,
+    "gpu_type": "H100",
+    "replicas": 1
+  }
+}

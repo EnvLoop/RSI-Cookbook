@@ -9,6 +9,23 @@ Use this skill when working inside **RSI-Cookbook** (as an operator, developer, 
 
 Always read [AGENTS.md](../../../AGENTS.md) and [README.md](../../../README.md) for current repository rules and the task index.
 
+## 0. Iron Law: Open-Source Information Security (Non-Negotiable)
+
+**`RSI-Cookbook` is a public open-source repository.** Zero sensitive information may ever be leaked into tracked files, git history, diffs, commits, PRs, issues, logs, fixtures, or curated trajectories/reports.
+
+### Strictly Forbidden (Never Commit, Print, Echo, or Paste)
+
+1. **Credentials, AK/SK, and Tokens**: Never write or expose any API key, Access Key (`AK`), Secret Key (`SK`), bearer token, session cookie, password, or private key—including `ENVLOOP_API_KEY`, `ENVLOOP_*_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `HF_TOKEN`, GitHub tokens, cloud/R2/S3 AK/SK (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `R2_*`), `.env`, `.env.local`, `.env.prod`, `.dev.vars`, or `~/.envloop/` contents.
+2. **Presigned / Signed URLs & Private Endpoints**: Never commit presigned R2/S3/GCS URLs (`X-Amz-Signature`, `Signature=`, temporary download/upload tokens), internal/private deployment hostnames, internal IPs, staging/dev tunnels, or private registry credentials.
+3. **Real Tenant, Customer & Private Data**: Never commit real `workspace_id` / `project_id` values tied to private accounts, user emails, private billing/ledger outputs, unredacted live run receipts, or real customer datasets/screenshots/trajectories.
+
+### Mandatory Hygiene Rules
+
+- **Env vars & secret bindings only**: Reference environment variables (e.g. `$ENVLOOP_API_KEY`) or `secret_params = ["model_api_key"]` without printing, echoing, or persisting secret values into `profile.json`, `request.json`, `report.json`, `stage.json`, or stdout/stderr.
+- **Placeholders & synthetic data only**: All committed templates, READMEs, unit tests, and fixtures (`environment/`, `solution/trajectories/`, `solution/rsi_loop/`) must use explicit placeholders (`YOUR_WORKSPACE_ID`, `YOUR_PROJECT_ID`, `https://platform.example.com/api`) and synthetic or strictly redacted data.
+- **Keep live outputs out of git**: Direct all live run outputs, downloaded checkpoints, and raw receipts to `/tmp` or git-ignored `outputs/`. Curated summaries added under `solution/rsi_loop/` or `solution/trajectories/` must be manually scrubbed of IDs, tokens, signed URLs, and private data first.
+- **Mandatory pre-commit secret audit**: Before every `git commit` or `git push`, inspect `git status` and `git diff --cached` for leaked secrets. If any secret is accidentally staged, unstage and scrub it before committing; if a secret is ever pushed to a public remote, **STOP immediately** and notify the user to revoke/rotate the credential (never treat force-push as sufficient).
+
 ## 1. Choose the Right Workflow
 
 | Goal | Workflow |
@@ -104,7 +121,11 @@ python3 -m py_compile rsi_cookbook/*.py tutorials/*.py tasks/*/solution/*.py tas
 python3 tasks/train-qwen35-0-8b-lora-sft-swift/solution/run.py --plan
 python3 tasks/train-qwen38-27b-caxworld-lora-sft-swift-vllm/solution/run.py --plan
 
-# 4. Whitespace & clean git status
+# 4. Open-source secret & hygiene audit (mandatory before commit/push)
+git status --short
+git diff --cached | grep -Eni '(AKIA[0-9A-Z]{16}|sk-(ant-|proj-)?[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{20,}|hf_[A-Za-z0-9]{20,}|X-Amz-Signature=|Bearer\s+[A-Za-z0-9._-]{16,}|(API_KEY|SECRET_ACCESS_KEY|ACCESS_KEY_ID|PASSWORD|TOKEN)\s*[:=]\s*["'\'']?[A-Za-z0-9_/+=-]{16,})' && echo "FAIL: potential secret in staged diff" && exit 1 || echo "OK: no obvious secrets in staged diff"
+
+# 5. Whitespace & clean git status
 git diff --check
 ```
 

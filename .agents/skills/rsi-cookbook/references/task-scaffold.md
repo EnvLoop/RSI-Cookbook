@@ -176,9 +176,9 @@ if __name__ == "__main__":
     main()
 ```
 
-## `ENVLOOP_*` Credential Resolution in Live Scripts
+## `ENVLOOP_*` Credential Resolution & Secret Hygiene in Live Scripts
 
-Prefer `rsi_cookbook.cli.resolve_envloop_env(env_name, cli_home=..., require_prod_origin=...)` when `rsi_cookbook` is installed, or mirror its atomic fallback rule in standalone scripts:
-
-- Accept `--env active` alongside `local` / `staging` / `prod`.
-- When `--env <name>` is not `active`: use `ENVLOOP_<NAME>_*` if all four variables (`BASE_URL`, `API_KEY`, `WORKSPACE_ID`, `PROJECT_ID`) are set; fall back to generic `ENVLOOP_*` if none of the scoped variables are set; raise `ValueError` if only a subset of scoped variables are set.
+- **Open-source iron law**: Never hardcode AK/SK, API keys, tokens, presigned URLs, internal endpoints, or real workspace/project IDs in any tracked template, fixture, script, or curated report. Always use placeholders (`YOUR_PROJECT_API_KEY`, `YOUR_WORKSPACE_ID`, `https://platform.example.com/api`) and `secret_params`.
+- Prefer `rsi_cookbook.cli.resolve_envloop_env(env_name, cli_home=..., require_prod_origin=...)` when `rsi_cookbook` is installed, or mirror its atomic fallback rule in standalone scripts:
+  - Accept `--env active` alongside `local` / `staging` / `prod`.
+  - When `--env <name>` is not `active`: use `ENVLOOP_<NAME>_*` if all four variables (`BASE_URL`, `API_KEY`, `WORKSPACE_ID`, `PROJECT_ID`) are set; fall back to generic `ENVLOOP_*` if none of the scoped variables are set; raise `ValueError` if only a subset of scoped variables are set.

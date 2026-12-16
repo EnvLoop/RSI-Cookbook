@@ -18,6 +18,8 @@ from rsi_cookbook.runner import discover_tasks, main as runner_main, stage_task,
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ALL_TASK_SLUGS = [
     "bench-codex-rollout-harbor",
+    "inference-qwen38-27b-64k-thinking-500tps-vllm",
+    "inference-qwen38-27b-no-thinking-500tps-vllm",
     "sandbox-sft-data-process",
     "train-qwen35-0-8b-lora-sft-swift",
     "train-qwen38-27b-caxworld-lora-sft-swift-vllm",
@@ -215,3 +217,5 @@ def test_rsi_cookbook_project_skill_layout_and_frontmatter() -> None:
     frontmatter = text.split("---\n", 2)[1]
     assert "name: rsi-cookbook" in frontmatter
     assert "description:" in frontmatter
+    assert "Iron Law: Open-Source Information Security" in text
+    assert "AK" in text and "ENVLOOP_API_KEY" in text
