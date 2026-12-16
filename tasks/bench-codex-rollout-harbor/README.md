@@ -13,7 +13,7 @@
    的自动发布授权兼容。这两项已合入主干；包发行、Runner 发布和平台部署仍须分别核对，
    不能由客户端版本推定平台已部署。
 3. 管理员先发行对应 EnvHub 公共 / 内部包、匹配源码的不可变 `envloop/harbor` Runner，
-   再部署使用它们的 APIServer 和 JobMaster。普通用户通过 CLI 引用已经发布的 Runner，
+   再部署对应平台服务。普通用户通过 CLI 引用已经发布的 Runner，
    不需要为此发布 Recipe、在本机运行 Codex 或手动启动一个代理服务。
 4. 所选 Bench Provider 必须支持 Task 所需的 Docker、网络策略和独立 verifier。
    `no-network` Task 对隔离能力有要求，不能假设所有 Provider 均可执行。

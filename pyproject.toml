@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Harbor RSI tasks, reusable workflow helpers, and tutorials for EnvLoop"
 readme = "README.md"
 authors = [
-    { name = "dengwx2026", email = "dengwx2026@gmail.com" }
+    { name = "EnvLoop" }
 ]
 requires-python = ">=3.12"
 dependencies = [

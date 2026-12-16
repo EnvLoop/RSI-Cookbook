@@ -55,12 +55,11 @@ See the [performance experiment log](solution/rsi_loop/reports/performance.md) f
 single-variable comparisons, and measurement criteria.
 
 `dataset1.py --show-settings --train-profile h200-4` prints the configuration.
-Before each submission, run `gpu_inventory.py` with the environment's SkyPilot
-server Python and the active Train policy. The script reads live Vast offers
-and emits JSON with an observation timestamp. Supply `min_cuda`,
-`min_reliability`, `gpu_types`, optional `region`, and the total hourly
-procurement `caps` keyed by `H200:8`, `H100:8`, and `H200:4` for enabled cards.
-Keep the resulting inventory with the Job for troubleshooting.
+Before each submission, record a fresh single-node GPU availability snapshot
+(`observed_at`, `provider`, and `shapes` entries containing `gpu_type`, `gpus`,
+`offers`, and `min_vram_mib`) for the shapes enabled in your project (`H200:8`,
+`H100:8`, and `H200:4`). Keep the resulting inventory snapshot in a private
+directory alongside the Job receipt for troubleshooting.
 
 Spec generation requires an inventory taken within the last two minutes. The
 default order is 8×H200, 8×H100, then 4×H200. Eligible offers report at least
@@ -167,11 +166,12 @@ release metric and step loss as a training diagnostic.
 
 ## Run
 
-Use Python 3.12 or later and a project with access to a ready copy of the
-pinned `zlz/caxworld-sft-v4-demo@v1` Dataset. The example verifies the Dataset
-manifest and archive hashes. It publishes a private training Dataset and a
-private Checkpoint in the selected project. Keep the raw data and run outputs
-in private storage.
+Use Python 3.12 or later and a project with access to a ready copy of your
+pinned CaxWorld Dataset (`RSI_CAXWORLD_SOURCE_URI`, with matching
+`RSI_CAXWORLD_SOURCE_MANIFEST_SHA256` and `RSI_CAXWORLD_SOURCE_ARCHIVE_SHA256`).
+The example verifies the Dataset manifest and archive hashes. It publishes a
+private training Dataset and a private Checkpoint in the selected project. Keep
+the raw data and run outputs in private storage.
 
 ```bash
 python -m pip install 'envloop-cli[asset,chat]==2.4.2' 'Pillow==13.0.0'

@@ -2,13 +2,20 @@ import base64
 import hashlib
 import io
 import json
+import os
 import tarfile
 from collections import defaultdict
 from pathlib import Path, PurePosixPath
 
-SOURCE_URI = 'envloop://datasets/zlz/caxworld-sft-v4-demo@v1'
-SOURCE_PIN = 'ae5a6037b59878cc58ae646b0d18b3fed41995ca7404d16367d01928bdbc255f'
-SOURCE_SHA = '604ec0c3f4d58413efe2d00b905875daba22546a4a85d41053a9281fc989f84c'
+SOURCE_URI = os.environ.get('RSI_CAXWORLD_SOURCE_URI', 'envloop://datasets/example/caxworld-sft-demo@v1')
+SOURCE_PIN = os.environ.get(
+    'RSI_CAXWORLD_SOURCE_MANIFEST_SHA256',
+    '0000000000000000000000000000000000000000000000000000000000000000',
+)
+SOURCE_SHA = os.environ.get(
+    'RSI_CAXWORLD_SOURCE_ARCHIVE_SHA256',
+    '0000000000000000000000000000000000000000000000000000000000000000',
+)
 SEED = 17
 MAX_CONTEXT = 8192
 SYSTEM = (
