@@ -228,4 +228,3 @@ def test_evaluate_records_empty_responses_as_failures(tmp_path):
                              '--out', str(output), '--el', str(executable)], capture_output=True, text=True)
     assert result.returncode != 0
     assert 'empty or non-text content' in evaluate.read_jsonl(str(output))[0]['error']
-
