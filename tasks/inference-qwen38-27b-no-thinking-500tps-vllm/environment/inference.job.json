@@ -1,0 +1,29 @@
+{
+  "spec": {
+    "schema": "envloop.job/v2",
+    "type": "inference",
+    "name": "cookbook-qwen38-no-thinking-500tps",
+    "runner": "envloop/bash@RUNNER_FULL_COMMIT",
+    "recipe": "envloop/inference-qwen38-27b-vllm@7742edd7574f26d5fe8bac2d9c4108d0d01be63ba481c39c883c570b6e40ae9c",
+    "resources": {
+      "gpus": 1,
+      "gpu_type": "H100",
+      "cpus": 16,
+      "memory_mb": 131072,
+      "storage_mb": 262144
+    },
+    "scaling": {
+      "min_replicas": 1,
+      "max_replicas": 1
+    },
+    "params": {
+      "max_model_len": 4096,
+      "max_num_batched_tokens": 16384,
+      "tensor_parallel_size": 1,
+      "gpu_memory_utilization": 0.94
+    },
+    "budget": {
+      "max_cost_usd": 20
+    }
+  }
+}

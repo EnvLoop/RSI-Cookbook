@@ -2,7 +2,7 @@ schema = "envloop.dataset/v1"
 
 [dataset]
 name = "envloop/rsi-cookbook"
-version = "0.1.0"
+version = "0.2.0"
 type = "environment"
 format = "harbor"
 description = "Harbor RSI tasks for preparing data, running evaluations, and building model training and inference workflows on EnvLoop."

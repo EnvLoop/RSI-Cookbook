@@ -1,0 +1,73 @@
+{
+  "schema": "rsi-cookbook.loop-summary/v1",
+  "task": "envloop/inference-qwen38-27b-no-thinking-500tps-vllm",
+  "model": {
+    "id": "Qwen/Qwen3.8-27B",
+    "revision": "37561816e66b5b9153b1b64c10968c18c1e6f4a0"
+  },
+  "base_recipe": "envloop/inference-qwen38-27b-vllm@7742edd7574f26d5fe8bac2d9c4108d0d01be63ba481c39c883c570b6e40ae9c",
+  "hardware": {
+    "gpus": 1,
+    "gpu_type": "H100",
+    "replicas": 1
+  },
+  "thinking": false,
+  "primary_metric": "aggregate_output_tps_c16",
+  "acceptance_reference": 500.0,
+  "budget_usd": 100.0,
+  "recorded_spend_usd": 39.97,
+  "best_measured_tps": 684.88,
+  "iterations": [
+    {
+      "iteration": 1,
+      "version": "v1",
+      "summary": "Unchanged BF16 baseline (enforce_eager=true, max_num_seqs=1)",
+      "measured_tps_c16": 18.0,
+      "c1_decode_tps": 23.96,
+      "quality_dev": {"passed": 14, "total": 20},
+      "decision": "inconclusive",
+      "spend_usd": null
+    },
+    {
+      "iteration": 2,
+      "version": "v2",
+      "summary": "Enable CUDA Graphs (enforce_eager=false), max_num_seqs=32, max_num_batched_tokens=16384, gpu_memory_utilization=0.94, chunked prefill, prefix caching, async_scheduling",
+      "measured_tps_c16": 340.78,
+      "c1_decode_tps": 33.0,
+      "quality_dev": {"passed": 14, "total": 20},
+      "decision": "reject",
+      "spend_usd": null
+    },
+    {
+      "iteration": 3,
+      "version": "v3",
+      "summary": "FP8 weights + FP8 KV cache + language_model_only=true + max_num_seqs=64",
+      "measured_tps_c16": 487.8,
+      "c16_reps_tps": [479.12, 487.8],
+      "quality_dev": {"passed": 14, "total": 20},
+      "decision": "reject",
+      "spend_usd": 34.84
+    },
+    {
+      "iteration": 4,
+      "version": "v4",
+      "summary": "Negative control: torch.compile mode 3 + 12 CUDA Graphs + triton GDN prefill + disable prefix caching",
+      "measured_tps_c16": 475.7,
+      "c16_reps_tps": [475.7, 307.63, 458.44],
+      "quality_dev": {"passed": 14, "total": 20},
+      "decision": "reject",
+      "spend_usd": 2.75
+    },
+    {
+      "iteration": 5,
+      "version": "v5",
+      "summary": "Iter 3 FP8+FP8 KV+LM-only base + native MTP-1 (num_speculative_tokens=1) + HF_XET_HIGH_PERFORMANCE=1",
+      "measured_tps_c16": 684.88,
+      "c16_reps_tps": [684.88, 630.19, 341.07],
+      "c1_decode_tps": 85.94,
+      "quality_dev": {"passed": 14, "total": 20},
+      "decision": "inconclusive",
+      "spend_usd": 2.38
+    }
+  ]
+}
