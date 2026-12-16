@@ -1,4 +1,4 @@
-"""Verifier for envloop/inference-qwen38-27b-64k-thinking-500tps-vllm deliverables in /output."""
+"""Implementation-agnostic verifier for envloop/inference-qwen38-27b-128k-thinking-500tps-vllm deliverables."""
 
 import argparse
 import json
@@ -6,10 +6,11 @@ import re
 from pathlib import Path
 from typing import Any
 
-TASK_NAME = "envloop/inference-qwen38-27b-64k-thinking-500tps-vllm"
+TASK_NAME = "envloop/inference-qwen38-27b-128k-thinking-500tps-vllm"
 EXPECTED_MODEL = "Qwen/Qwen3.8-27B"
 EXPECTED_REVISION = "37561816e66b5b9153b1b64c10968c18c1e6f4a0"
 NONCE_PREFIX_RE = re.compile(r"^[0-9a-f]{32}\s+REQUEST-NONCE\s+[0-9a-f]{32}\b")
+ALLOWED_GPU_TYPES = {"H100", "H200"}
 
 
 def _write_atomic(path: Path, payload: object) -> None:
@@ -53,50 +54,86 @@ def evaluate(output_dir: Path) -> tuple[int, list[str]]:
         if not isinstance(spec, dict) or spec.get("schema") != "envloop.job/v2" or spec.get("type") != expected_type:
             errors.append(f"{fname} must contain a valid envloop.job/v2 {expected_type} spec")
 
+    allocated_gpus = 0
     if isinstance(infer_job, dict) and isinstance(infer_job.get("spec"), dict):
-        res = infer_job["spec"].get("resources")
-        params = infer_job["spec"].get("params")
-        if not isinstance(res, dict) or res.get("gpus") != 4 or res.get("gpu_type") != "H100":
-            errors.append("inference.job.json must request 4x H100")
-        if not isinstance(params, dict) or params.get("max_model_len") != 65536 or params.get("tensor_parallel_size") != 4:
-            errors.append("inference.job.json must set max_model_len=65536 and tensor_parallel_size=4")
+        spec = infer_job["spec"]
+        res = spec.get("resources")
+        params = spec.get("params")
+        budget = spec.get("budget")
+        if (
+            not isinstance(res, dict)
+            or not isinstance(res.get("gpus"), int)
+            or not 1 <= res["gpus"] <= 4
+            or res.get("gpu_type") not in ALLOWED_GPU_TYPES
+        ):
+            errors.append("inference.job.json must request 1..4 H100/H200 GPUs")
+        else:
+            allocated_gpus = res["gpus"]
+        if not isinstance(params, dict) or not isinstance(params.get("max_model_len"), int) or params["max_model_len"] < 131072:
+            errors.append("inference.job.json must set params.max_model_len >= 131072")
+        if (
+            not isinstance(budget, dict)
+            or not isinstance(budget.get("max_cost_usd"), (int, float))
+            or not 0 < float(budget["max_cost_usd"]) <= 12.0
+        ):
+            errors.append("inference.job.json must set budget.max_cost_usd within (0, 12.0]")
 
     if not isinstance(protocol, dict):
         errors.append("protocol.json must be a JSON object")
     else:
+        if (protocol.get("context_window") or {}).get("max_model_len") != 131072:
+            errors.append("protocol.json must set context_window.max_model_len=131072")
         if (protocol.get("thinking_policy") or {}).get("enable_thinking") is not True:
             errors.append("protocol.json must set thinking_policy.enable_thinking=true")
         if (protocol.get("cold_prefix_policy") or {}).get("enable_prefix_caching") is not False:
             errors.append("protocol.json must set cold_prefix_policy.enable_prefix_caching=false")
-        if (protocol.get("context_window") or {}).get("max_model_len") != 65536:
-            errors.append("protocol.json must set context_window.max_model_len=65536")
+        gates = protocol.get("hard_gates")
+        if not isinstance(gates, dict):
+            errors.append("protocol.json must declare hard_gates")
+        else:
+            if float(gates.get("aggregate_output_tps_c16_min", 0)) < 500.0:
+                errors.append("protocol.json hard_gates.aggregate_output_tps_c16_min must be >= 500.0")
+            if float(gates.get("c16_stability_min_to_mean_ratio", 0)) < 0.90:
+                errors.append("protocol.json hard_gates.c16_stability_min_to_mean_ratio must be >= 0.90")
+            if float(gates.get("ttft_p95_sec_max", 999)) > 20.0:
+                errors.append("protocol.json hard_gates.ttft_p95_sec_max must be <= 20.0")
+            if float(gates.get("c1_output_tps_min", 0)) < 80.0:
+                errors.append("protocol.json hard_gates.c1_output_tps_min must be >= 80.0")
+            if int(gates.get("cold_start_ready_sec_max", 9999)) > 600:
+                errors.append("protocol.json hard_gates.cold_start_ready_sec_max must be <= 600")
+        funnel = protocol.get("evaluation_funnel")
+        if not isinstance(funnel, dict) or "stage1_fast_probe" not in funnel or "stage2_full_frozen_eval" not in funnel:
+            errors.append("protocol.json must define two-stage evaluation_funnel")
+        budget_policy = protocol.get("budget_policy")
+        if not isinstance(budget_policy, dict):
+            errors.append("protocol.json must define budget_policy")
+        else:
+            if float(budget_policy.get("total_budget_usd", 999)) > 60.0:
+                errors.append("protocol.json budget_policy.total_budget_usd must be <= 60.0")
+            if float(budget_policy.get("max_iter_cost_usd", 999)) > 12.0:
+                errors.append("protocol.json budget_policy.max_iter_cost_usd must be <= 12.0")
 
     if not isinstance(recipe_cfg, dict):
         errors.append("recipe-config.json must be a JSON object")
     else:
         if recipe_cfg.get("model") != EXPECTED_MODEL or recipe_cfg.get("revision") != EXPECTED_REVISION:
             errors.append("recipe-config.json must pin Qwen/Qwen3.8-27B revision")
-        if recipe_cfg.get("tensor_parallel_size") != 4 or recipe_cfg.get("max_model_len") != 65536:
-            errors.append("recipe-config.json must set tensor_parallel_size=4 and max_model_len=65536")
+        tp = recipe_cfg.get("tensor_parallel_size")
+        dp = recipe_cfg.get("data_parallel_size", 1)
+        if not isinstance(tp, int) or not 1 <= tp <= 4 or not isinstance(dp, int) or dp < 1:
+            errors.append("recipe-config.json must set valid tensor_parallel_size (1..4) and data_parallel_size")
+        elif allocated_gpus and tp * dp != allocated_gpus:
+            errors.append("recipe-config.json tensor_parallel_size * data_parallel_size must match allocated GPUs")
+        if not isinstance(recipe_cfg.get("max_model_len"), int) or recipe_cfg["max_model_len"] < 131072:
+            errors.append("recipe-config.json must set max_model_len >= 131072")
         ea = recipe_cfg.get("engine_args")
         if not isinstance(ea, dict):
             errors.append("recipe-config.json must include engine_args")
         else:
-            if ea.get("enforce_eager") is not False:
-                errors.append("engine_args.enforce_eager must be false")
-            if ea.get("quantization") != "fp8" or ea.get("kv_cache_dtype") != "fp8":
-                errors.append("engine_args must enable FP8 weights and FP8 KV cache")
             if ea.get("enable_prefix_caching") is not False:
                 errors.append("engine_args.enable_prefix_caching must be false for cold-prefix enforcement")
-            if ea.get("language_model_only") is not True:
-                errors.append("engine_args.language_model_only must be true")
-            if ea.get("gdn_prefill_backend") != "triton":
-                errors.append("engine_args.gdn_prefill_backend must be 'triton'")
             if ea.get("reasoning_parser") != "qwen3":
                 errors.append("engine_args.reasoning_parser must be 'qwen3'")
-            spec_cfg = ea.get("speculative_config")
-            if not isinstance(spec_cfg, dict) or spec_cfg.get("method") != "mtp" or spec_cfg.get("num_speculative_tokens") != 3:
-                errors.append("engine_args.speculative_config must enable native MTP-3")
 
     if not isinstance(probe_chat, dict) or probe_chat.get("temperature") != 0:
         errors.append("probe-chat.json must set temperature=0")
@@ -111,8 +148,16 @@ def evaluate(output_dir: Path) -> tuple[int, list[str]]:
 
     if not isinstance(report, dict) or report.get("status") != "succeeded":
         errors.append("report.json must record status='succeeded'")
-    elif not isinstance(report.get("reference_best_tps_c16_min"), (int, float)) or float(report["reference_best_tps_c16_min"]) < 500.0:
-        errors.append("report.json must record reference_best_tps_c16_min >= 500.0")
+    else:
+        if float(report.get("aggregate_output_tps_c16_min", 0)) < 500.0:
+            errors.append("report.json must record aggregate_output_tps_c16_min >= 500.0")
+        if float(report.get("c16_stability_ratio", 0)) < 0.90:
+            errors.append("report.json must record c16_stability_ratio >= 0.90")
+        if float(report.get("c1_output_tps", 0)) < 80.0:
+            errors.append("report.json must record c1_output_tps >= 80.0")
+        qdev = report.get("quality_dev")
+        if not isinstance(qdev, dict) or float(qdev.get("pass_rate", 0)) < 0.85:
+            errors.append("report.json must record quality_dev.pass_rate >= 0.85")
 
     return (1 if not errors else 0), errors
 
