@@ -1,6 +1,8 @@
-# Qwen3.8-27B 64K Long-Context + Thinking + Cold-Prefix vLLM Serving Performance (4×H100)
+# Qwen3.8-27B Long-Context + Thinking + Cold-Prefix vLLM Serving Performance (Prior 64K Evidence for 128K Task)
 
 2026-12-15 · Production RSI-Loop experiments · `Qwen/Qwen3.8-27B` (`37561816e66b5b9153b1b64c10968c18c1e6f4a0`)
+
+> **Scope note**: The 5-iteration measurements below (`6.09 → 599.71 min / 622.32 mean TPS`) were collected at **64K context (`max_model_len = 65536`)** and serve as the prior reference baseline for the upgraded **128K (`max_model_len = 131072`)** v2 task (with `throughput_per_gpu_dollar` objective, SLO/stability hard gates, two-stage evaluation funnel, and `$60` total / `$12` per-iteration budget). Live 128K GPU execution has not been run yet.
 
 ## Objective & Anti-Cache Benchmark Protocol
 
@@ -74,7 +76,7 @@ Across the 5 scored RSI iterations, the inference Recipe evolved through **9 imm
    - Under FlashInfer GDN (Iter 3/4), prefill alone took ~43 s (`~12–15K tok/s`), making 500 TPS physically unreachable regardless of decode speed. Switching GDN prefill to **Triton (`--gdn-prefill-backend triton`)** tripled prefill speed to **~38K tok/s** (~20 s prefill) and paired with **MTP-3** (~10 s decode) cut total C16 wall time to **25.2 s**.
 2. **Separating inference saturation from control-plane/gateway 503s**:
    - In Iter 3 (`20/102` errors, wiping C16 Rep 3 to `0.00 TPS`), Iter 4 (`4/102` errors), and Iter 5 (`2/102` errors in C1/C4), every failed request returned **HTTP 503 in exactly `10.68–11.29 s`** while vLLM logs showed **zero errors and zero incoming requests during the failure window**.
-   - Root cause: gateway `POST /internal/serving/resolve` enforces a 10-second `AbortSignal.timeout(10_000)` and bypasses short-TTL caching for scoped credentials, turning brief control-plane latency spikes into client-visible 503s. Always correlate client latency histograms with vLLM engine logs before attributing 503s to GPU saturation.
+   - Root cause: transient control-plane route-resolution timeouts (~10 s) surfaced as client-visible 503s before requests reached vLLM. Always correlate client latency histograms with vLLM engine logs before attributing 503s to GPU saturation.
 3. **Topology schedulability vs single-node optimization**:
    - Before converging on single-replica 4×H100 + Triton GDN + MTP-3, horizontal multi-replica attempts (`4×4×H100`, `4×2×H100`, `3×2×H100`, `2×4×H100`) repeatedly failed during provider `provisioning` (`502502 REPLICA_SUBMIT_FAILED`, stopped immediately at \$0 cost), and a single-node `8×H100 DP4×TP2` attempt failed at `ApiServer_0` engine-core handshake (default `memory_mb=131072` / `shm_mb=1024` shared across 4 DP engines, \$0 cost).
    - Optimizing the single-replica 4×H100 kernel stack (`FA4 + Triton GDN + MTP-3`) achieved **> 600 TPS** with **half the GPUs** (4 vs 8) and **100% scheduling reliability** at only **\$9.84** per full benchmark run.

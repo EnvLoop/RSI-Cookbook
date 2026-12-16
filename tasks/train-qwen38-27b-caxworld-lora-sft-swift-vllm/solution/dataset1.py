@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from itertools import islice
 from pathlib import Path
 
-PREFIX = 'zhanglezhong/caxworld/train/v4/'
+PREFIX = os.environ.get('RSI_DATASET1_PREFIX', 'example/caxworld/train/v4/')
 SPLITS = {'train': (20000, 6875), 'validation': (765, 765)}
 CONTEXT = 32768
 MIN_PIXELS = 65536
@@ -23,8 +23,6 @@ MAX_PIXELS = 1048576
 IMAGE_PROCESSOR_KWARGS = {'size': {'shortest_edge': MIN_PIXELS, 'longest_edge': MAX_PIXELS}}
 IMAGE_NAME = re.compile(r'images/(shard-[0-9]{5}\.tar)#([a-f0-9]{64})\.png')
 SHARDS = tuple(f'shard-{index:05}.tar' for index in range(12))
-R2_SPLITS = {'train': (529463179, 'd87efc67685243e74d084d9d9ff4d439-64'),
-             'validation': (20281686, '4e73801ea34fe8ea83479d2468c28024-3')}
 MODEL = 'Qwen/Qwen3.8-27B'
 MODEL_REVISION = '1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0'
 MICRO_BATCH = 1
@@ -39,8 +37,11 @@ TRAIN_STEPS = TRAIN_EPOCHS * SPLITS['train'][0] // GLOBAL_BATCH
 EVAL_STEPS = TRAIN_STEPS // 10
 ABLATION_STEPS = 10
 ABLATION_TIMEOUT_SECONDS = 5400
-DATASET_URI = 'envloop://datasets/cookbook/caxworld-v4-dataset1@r2-4a06e1a30393da88caa10fa3'
-DATASET_MANIFEST_SHA256 = 'b1f23ad86697556338c1dcbd83d08d5eb14294c2e9dbf60920cb7ebe64672138'
+DATASET_URI = os.environ.get('RSI_DATASET1_URI', 'envloop://datasets/example/caxworld-v4-dataset1@v1')
+DATASET_MANIFEST_SHA256 = os.environ.get(
+    'RSI_DATASET1_MANIFEST_SHA256',
+    '0000000000000000000000000000000000000000000000000000000000000000',
+)
 RUNNER = 'envloop/bash@bbffa52d07d411d5872a37bf3e5d77518fbe18a5'
 
 
@@ -142,9 +143,9 @@ def replay_request(root, index, served_model):
                       'mm_processor_kwargs': IMAGE_PROCESSOR_KWARGS}
 
 
-def verify_objects(root, manifests):
-    keys = {f'{PREFIX}datasets_last20sum/dataset1/{split}.jsonl': f'{split}.jsonl' for split in SPLITS}
-    keys.update({f'{PREFIX}datasets/dataset1/images/{shard}': shard for shard in SHARDS})
+def verify_objects(root, manifests, prefix=PREFIX):
+    keys = {f'{prefix}datasets_last20sum/dataset1/{split}.jsonl': f'{split}.jsonl' for split in SPLITS}
+    keys.update({f'{prefix}datasets/dataset1/images/{shard}': shard for shard in SHARDS})
     declarations = {}
     for manifest in manifests:
         for entry in json.loads(manifest.read_text())['objects']:
@@ -214,8 +215,8 @@ def verify_split(source, split, references):
                    'text_only_completions': text_only}
 
 
-def verify_dataset(root, manifests):
-    objects = verify_objects(root, manifests)
+def verify_dataset(root, manifests, prefix=PREFIX):
+    objects = verify_objects(root, manifests, prefix=prefix)
     return verify_contents(root) | {'objects': objects}
 
 
@@ -245,19 +246,15 @@ def verify_contents(root):
     return {'train': train, 'validation': validation, 'png_files': images}
 
 
-def package_r2_snapshot(root, image_manifest, output):
-    """Build private, lossless Record Dataset assets from the exact R2 snapshot."""
-    for split, (size, etag) in R2_SPLITS.items():
+def package_r2_snapshot(root, image_manifest, output, prefix=PREFIX):
+    """Build private, lossless Record Dataset assets from a verified local snapshot."""
+    for split in SPLITS:
         source = root / f'{split}.jsonl'
-        with source.open('rb') as stream:
-            parts = [hashlib.md5(part, usedforsecurity=False).digest()
-                     for part in iter(lambda: stream.read(8 * 1024**2), b'')]
-        combined = hashlib.md5(b''.join(parts), usedforsecurity=False).hexdigest()
-        if source.stat().st_size != size or f'{combined}-{len(parts)}' != etag:
-            raise ValueError(f'Dataset 1 {split} differs from the pinned R2 object')
+        if not source.is_file() or source.stat().st_size == 0:
+            raise ValueError(f'Dataset 1 {split} split file is missing or empty')
     hashes = {Path(entry['key']).name: (entry['size'], entry['sha256'])
               for entry in json.loads(image_manifest.read_text())['objects']
-              if entry['key'].startswith(f'{PREFIX}datasets/dataset1/images/')}
+              if entry['key'].startswith(f'{prefix}datasets/dataset1/images/')}
     if set(hashes) != set(SHARDS):
         raise ValueError('Missing original Dataset 1 image shard hashes')
     for shard, (size, sha) in hashes.items():
@@ -309,7 +306,8 @@ def main():
     parser.add_argument('--show-settings', action='store_true')
     parser.add_argument('--train-recipe')
     parser.add_argument('--train-profile', choices=TRAIN_PROFILES)
-    parser.add_argument('--gpu-inventory', type=Path, help='Fresh single-node offers from gpu_inventory.py')
+    parser.add_argument('--prefix', default=PREFIX, help='Object key prefix inside the source manifest')
+    parser.add_argument('--gpu-inventory', type=Path, help='JSON file with fresh single-node GPU availability')
     parser.add_argument('--model-download-transport', choices=('auto', 'http'), default='auto')
     parser.add_argument('--ablation-microbatch', type=int, choices=(1, 2),
                         help='Set the per-GPU microbatch for a ten-optimizer-step run')
@@ -363,9 +361,9 @@ def main():
     if args.package_r2_snapshot:
         if len(args.manifest) != 1:
             parser.error('R2 snapshot packaging expects one image shard manifest')
-        stats = package_r2_snapshot(args.directory, args.manifest[0], args.package_r2_snapshot)
+        stats = package_r2_snapshot(args.directory, args.manifest[0], args.package_r2_snapshot, prefix=args.prefix)
     else:
-        stats = verify_dataset(args.directory, args.manifest)
+        stats = verify_dataset(args.directory, args.manifest, prefix=args.prefix)
     print(json.dumps(stats, indent=2))
 
 

@@ -38,7 +38,7 @@ prefetch_base_model = { type = "boolean", default = true }
 model = { type = "string", default = "Qwen/Qwen3.8-27B", locked = true }
 revision = { type = "string", default = "37561816e66b5b9153b1b64c10968c18c1e6f4a0", locked = true }
 dtype = { type = "string", default = "bfloat16", enum = ["bfloat16"], locked = true }
-max_model_len = { type = "integer", default = 65536, minimum = 4096, maximum = 131072 }
+max_model_len = { type = "integer", default = 131072, minimum = 4096, maximum = 131072 }
 tensor_parallel_size = { type = "integer", default = 4, minimum = 1, maximum = 8 }
 data_parallel_size = { type = "integer", default = 1, minimum = 1, maximum = 8 }
 api_server_count = { type = "integer", minimum = 1, maximum = 4 }

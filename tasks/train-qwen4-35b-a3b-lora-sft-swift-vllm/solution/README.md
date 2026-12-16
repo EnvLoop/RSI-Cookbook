@@ -7,7 +7,7 @@
 ## 使用外部数据集
 
 先按第 1 节配置项目身份，选择当前项目可访问的已发布 Runner、Train Recipe、
-Inference Recipe 与 Dataset。复制 [workflow.example.json](environment/workflow.example.json)
+Inference Recipe 与 Dataset。复制 [workflow.example.json](../environment/workflow.example.json)
 到忽略的输出目录，填入发布回执中的真实 URI、manifest 摘要和固定版本：
 
 ```bash
@@ -34,7 +34,7 @@ el job resolve --spec "$OUT/requests/inference-request.json" --json
 - `train.inputs.eval_dataset`：可选，使用同样的资产绑定结构；只绑定开发集，不把隐藏测试集用于训练或选参。
 - `train.params`、`train.resources`、`train.budget`、`train.outputs.model`：训练参数、资源、费用上限与产物名。
 - `inference.params`、`inference.resources`、`inference.scaling`、`inference.budget`：推理参数、资源、副本与费用上限。
-  未覆盖字段继承 [train.job.json](environment/train.job.json) 和 [inference.job.json](environment/inference.job.json)。
+  未覆盖字段继承 [train.job.json](../environment/train.job.json) 和 [inference.job.json](../environment/inference.job.json)。
 
 已获授权的不设费用上限实验可将 `train.budget` 和 `inference.budget` 显式设为 `null`，
 生成的请求将完全省略该 Job 的 `budget` 字段，适配器请求也继承此选择。
@@ -56,7 +56,7 @@ el job resolve --spec "$OUT/adapter-requests/adapter-request.json" --json
 `max_lora_rank` 默认 16，可通过 `inference.params` 按训练产物调整；不接受该输入的旧 Recipe 只能验收基础模型。
 适配器 Job 的提交类型仍为 `inference`，评测时显式传入服务公布的适配器模型别名。
 
-评测入口 [evaluate.py](solution/evaluate.py) 接收任意外部 chat 请求 JSONL。每行形如
+评测入口 [evaluate.py](evaluate.py) 接收任意外部 chat 请求 JSONL。每行形如
 `{"id":"sample-1","request":{"messages":[{"role":"user","content":"your question"}],"temperature":0}}`；
 图片使用 `image_url` 内容块。调用方冻结样本、采样参数与请求文件，向基础模型和候选发送相同请求：
 

@@ -17,13 +17,13 @@
       "max_replicas": 1
     },
     "params": {
+      "model_download_source": "huggingface",
+      "prefetch_base_model": true,
       "max_model_len": 4096,
-      "max_num_batched_tokens": 16384,
-      "tensor_parallel_size": 1,
-      "gpu_memory_utilization": 0.94
+      "tensor_parallel_size": 1
     },
     "budget": {
-      "max_cost_usd": 20
+      "max_cost_usd": 12
     }
   }
 }
