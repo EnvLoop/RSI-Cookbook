@@ -12,14 +12,14 @@ abi = "envloop.recipe/1"
 operations = ["chat.completions"]
 
 [inference.examples]
-"chat.completions" = "envloop_recipe/recipes/inference/qwen3.8-27b-vllm/examples/chat-completions.json"
+"chat.completions" = "envloop_recipe/recipes/inference/inference-qwen38-27b-vllm/examples/chat-completions.json"
 
 [source]
 repository = "https://github.com/EnvLoop/envloop-recipe"
 paths = [
   "envloop_recipe/__init__.py",
   "envloop_recipe/engines",
-  "envloop_recipe/recipes/inference/qwen3.8-27b-vllm/examples",
+  "envloop_recipe/recipes/inference/inference-qwen38-27b-vllm/examples",
 ]
 
 [inputs.checkpoint]
