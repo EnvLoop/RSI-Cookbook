@@ -6,7 +6,6 @@ Use these canonical templates when creating a new task under `tasks/<slug>/` so 
 
 ```text
 tasks/<slug>/
-├── README.md
 ├── task.toml
 ├── instruction.md
 ├── environment/
@@ -22,6 +21,8 @@ tasks/<slug>/
     ├── test.sh           # chmod +x
     └── verify.py
 ```
+
+> Do **not** add a `README.md` at `tasks/<slug>/README.md`. Keep `task.toml`, `instruction.md`, and `environment/` completely free of winning optimization hints or historical reference scores so `--blind` evaluation stays leak-free.
 
 ## `task.toml`
 
@@ -78,6 +79,12 @@ gpu_types = ["H100", "H200"]
 [rsi_loop.budget]
 deadline_sec = 2400
 max_cost_usd = 10.0
+# For multi-iteration infra/serving RSI tasks, also bound GPU + agent tokens, per-iter cost, and idle stop:
+# gpu_budget_usd = 50.0
+# agent_token_budget_usd = 10.0
+# max_iter_cost_usd = 12.0
+# per_iter_timeout_sec = 1500
+# idle_stop_sec = 300
 ```
 
 ## `environment/Dockerfile`
@@ -154,7 +161,8 @@ def _write_atomic(path: Path, payload: object) -> None:
 
 def evaluate(output_dir: Path) -> tuple[int, list[str]]:
     errors: list[str] = []
-    # Validate required files and schema invariants without importing candidate code.
+    # Validate immutable invariants and outcome gates without importing candidate code
+    # or hardcoding the reference solution's internal optimization flags.
     return (1 if not errors else 0), errors
 
 

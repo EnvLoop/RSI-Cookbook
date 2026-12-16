@@ -31,7 +31,7 @@ Always read [AGENTS.md](../../../AGENTS.md) and [README.md](../../../README.md) 
 | Goal | Workflow |
 | --- | --- |
 | **Run / reproduce a task without Docker/Harbor** | `rsi-cookbook list` -> `rsi-cookbook stage <slug> --dest <dir>` -> run against `RSI_ENV_DIR` / `RSI_OUTPUT_DIR` -> `rsi-cookbook verify <slug> --stage-dir <dir>` |
-| **Blind agent evaluation (no solution leak)** | `rsi-cookbook stage <slug> --dest <dir> --blind` (withholds `README.md`, `solution/`, `tests/`) -> run candidate agent -> `rsi-cookbook verify` |
+| **Blind agent evaluation (no solution leak)** | `rsi-cookbook stage <slug> --dest <dir> --blind` (withholds `solution/` and `tests/`) -> run candidate agent -> `rsi-cookbook verify` |
 | **Run live EnvLoop Jobs from `rsi-agent`** | Confirm explicit user authorization & `[rsi_loop.budget].max_cost_usd`, reuse pre-injected `ENVLOOP_*` via `--env active` (or unscoped fallback), verify cleanup |
 | **Iterate inside an RSI Loop** | Import task inputs into `anchors/`, start `/rsi-new` with `[rsi_loop]` compute/budget metadata, record stages (`job_ids`, `asset_refs`) and deliver `report.html` / `workflow.json` |
 | **Add or update a Harbor RSI task** | Follow [task-scaffold.md](references/task-scaffold.md), keep `tests/test.sh` relative, update `dataset.toml` + `README.md`, run full verification checklist |
@@ -62,7 +62,7 @@ Use `.venv/bin/rsi-cookbook` (or `python3 -m rsi_cookbook`) directly without mod
 
 # 2. Stage a task into a writable directory (never inside tasks/<slug>/)
 .venv/bin/rsi-cookbook stage bench-codex-rollout-harbor --dest /tmp/work-codex
-# For blind evaluation (omits README.md and solution/):
+# For blind evaluation (omits solution/):
 # .venv/bin/rsi-cookbook stage bench-codex-rollout-harbor --dest /tmp/work-codex --blind
 
 # 3. Execute the oracle reference or your workflow using the staged env vars
@@ -102,8 +102,18 @@ Use [references/task-scaffold.md](references/task-scaffold.md) for copy-ready te
 4. **Offline-first & lazy optional imports**:
    - Keep offline `--plan`, `solve.sh` prepared mode, `verify.py`, and `rsi-cookbook list|stage|verify` runnable with bare Python 3.12 stdlib.
    - Lazy-import optional heavy/external dependencies (such as `PIL.Image` or `envhub.trajectory.evidence`) inside the functions that need them.
-5. **Keep indexes synced**: Whenever adding, renaming, or removing tasks or `rsi_cookbook/` modules, update `dataset.toml`, root `README.md`, `AGENTS.md`, and affected task `README.md` command paths in the same change.
-6. **Sanitized curated records**: Place reference trajectories under `tasks/<slug>/solution/trajectories/` (never `tasks/<slug>/trajectory.json`) and curated RSI-Loop summaries under `tasks/<slug>/solution/rsi_loop/`.
+5. **Keep indexes synced**: Whenever adding, renaming, or removing tasks or `rsi_cookbook/` modules, update `dataset.toml`, the concise English root `README.md`, `AGENTS.md`, and unit tests in the same change.
+6. **Zero answer / solution leakage (Mandatory for all tasks)**:
+   - **No per-task `tasks/<slug>/README.md`**: Never add `README.md` at a task root. Problem statements belong strictly in `instruction.md`; reference recipes, winning parameters, iteration logs, and performance reports belong strictly under `solution/` (withheld by Harbor and `--blind`).
+   - **Keep blind-visible files spoiler-free**: Never put winning optimization tricks (quantization/kernel/speculative-decoding flags, tuned batch/memory settings) or historical metric progressions in `task.toml` (`description`, `keywords`), `instruction.md`, or `environment/` starter templates. Starter JobSpec templates must stay at clean baseline defaults with bounded per-job budgets.
+   - **Implementation-agnostic verifiers**: `tests/verify.py` must validate immutable workload invariants (pinned model/revision, context window, thinking/anti-cache policy, valid schemas, resource/budget bounds) and outcome gates—never hardcode the reference solution's internal optimization flags.
+   - **No cross-task relative links & honest evidence labeling**: Never put `../` links escaping `tasks/<slug>/` (fails Harbor `TASK_EXTERNAL_PATH_REF`). When upgrading a task's workload (e.g., 64K to 128K), explicitly label prior measurements in `solution/rsi_loop/` as prior-workload reference evidence rather than live verification of the new workload.
+7. **Infra / Serving RSI Task Design (v2 Objective, Gates, Funnel & Budgets)**:
+   - **Cost-efficiency primary metric**: Optimize `throughput_per_gpu_dollar` (secondary `tps_per_gpu`) inside an explicit hardware envelope rather than raw aggregate TPS alone, preventing brute-force GPU/replica scaling from gaming the score.
+   - **Multi-dimensional hard gates**: Combine throughput floor (`aggregate_output_tps_c16_min`) with stability (`c16_min / c16_mean >= 0.90`), latency/interactivity SLOs (`ttft_p95_sec_max`, single-request `c1_output_tps_min`), semantic quality non-regression (`quality_dev` + exact long-context accuracy), strict cold-prefix integrity (`enable_prefix_caching = false`, byte-0 CSPRNG nonce, `cached_tokens == 0`), and cold-start readiness (`cold_start_ready_sec_max`).
+   - **Two-stage evaluation funnel**: Gate expensive full frozen evaluations behind a cheap Stage 1 `fast_probe` (~1-2 min, `< $2`) that must clear a promotion bar before triggering Stage 2; run capacity/topology preflight before GPU submission and a low-cost post-threshold ablation when multi-variable edits cross the threshold.
+   - **Unified cost & time guardrails**: Budget GPU + agent token spend together (`total_budget_usd = gpu_budget_usd + agent_token_budget_usd`), enforce `max_iter_cost_usd`, `per_iter_timeout_sec`, Inference Job wall-clock TTL (`inference_job_max_wall_sec`), and idle auto-stop (`idle_stop_sec`) so stalled runs cannot burn GPU funds.
+8. **Sanitized curated records**: Place reference trajectories under `tasks/<slug>/solution/trajectories/` (never `tasks/<slug>/trajectory.json`) and curated RSI-Loop summaries under `tasks/<slug>/solution/rsi_loop/`. Keep root `README.md` in concise English without solution spoilers.
 
 ## 6. Pre-PR Verification Checklist
 
