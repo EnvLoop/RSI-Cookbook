@@ -27,7 +27,7 @@ the supported Qwen model. Check peak VRAM on initial steps before extrapolating.
 Use a private `record` Dataset with `default/train` and a pinned Generic SFT
 Recipe that supports native Qwen text tool records. Verify that the Dataset
 and Runner are ready in the selected project. Collect fresh single-node GPU
-offers using `../caxworld-swift-lora/gpu_inventory.py --xuanji` with the
+offers using `../caxworld_swift_lora/gpu_inventory.py --xuanji` with the
 deployment's SkyPilot server Python and the policy JSON described below.
 
 For `v5` and `v6`, the single-node selection order is 8×H100 NVL, 4×H200,
@@ -48,7 +48,7 @@ and the final checkpoint for `v5`. Confirm VRAM headroom and the published
 checkpoint on the first steps of a new hardware profile.
 
 ```bash
-python ../caxworld-swift-lora/gpu_inventory.py --xuanji "$TRAIN_POLICY_JSON" > "$GPU_INVENTORY"
+python ../caxworld_swift_lora/gpu_inventory.py --xuanji "$TRAIN_POLICY_JSON" > "$GPU_INVENTORY"
 python plan.py --dataset "$DATASET_URI" --manifest-sha256 "$DATASET_SHA256" \
   --recipe "$SFT_RECIPE" --runner "$BASH_RUNNER" --inventory "$GPU_INVENTORY" \
   --output-model "$OUTPUT_MODEL" --output-revision "$RUN_REVISION" > request.json
@@ -67,5 +67,5 @@ the mean finite training loss in the first and fifth epochs, verify the final
 checkpoint and confirm resource release. Both tracks contain train only,
 so this experiment measures fit to the training trajectories.
 
-[CaxWorld inventory procedure](../caxworld-swift-lora/README.md) ·
-[CaxWorld performance notes](../caxworld-swift-lora/performance.md)
+[CaxWorld inventory procedure](../caxworld_swift_lora/README.md) ·
+[CaxWorld performance notes](../caxworld_swift_lora/performance.md)
