@@ -28,7 +28,7 @@ def write_jsonl(path: str, rows: list[dict[str, Any]]) -> None:
 
 
 def el_json(el: str, args: list[str], timeout: int) -> dict[str, Any]:
-    process_result = subprocess.run([el, *args], capture_output=True, text=True, timeout=timeout)
+    process_result = subprocess.run([el, *args], capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=timeout)
     if process_result.returncode != 0:
         raise RuntimeError((process_result.stderr or process_result.stdout).strip()[-800:])
     return json.loads(process_result.stdout)

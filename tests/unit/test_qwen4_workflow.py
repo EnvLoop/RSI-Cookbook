@@ -129,6 +129,12 @@ else:
     sys.exit(9)
 '''
 
+BLOCKING_STDIN_EL = '''#!/usr/bin/env python3
+import json, sys
+sys.stdin.read()
+print(json.dumps({"inference": {"service_status": "READY", "model": "base-m"}}))
+'''
+
 
 def test_evaluate_with_fake_el_is_resumable_and_records_errors(tmp_path):
     el = tmp_path / 'el'
@@ -155,6 +161,27 @@ def test_evaluate_with_fake_el_is_resumable_and_records_errors(tmp_path):
     adapter_result = subprocess.run(cmd[:-8] + ['--out', str(out2), '--el', str(el), '--model', 'my-adapter'], capture_output=True, text=True)
     assert adapter_result.returncode != 0
     assert {element.get('model') for element in evaluate.read_jsonl(str(out2)) if 'model' in element} == {'my-adapter'}
+
+
+def test_evaluate_does_not_inherit_open_stdin(tmp_path):
+    el = tmp_path / 'el'
+    el.write_text(BLOCKING_STDIN_EL)
+    el.chmod(0o755)
+    requests = tmp_path / 'requests.jsonl'
+    evaluate.write_jsonl(str(requests), [{'id': 'one', 'request': {'messages': [{'role': 'user', 'content': 'q'}]}}])
+    output = tmp_path / 'predictions.jsonl'
+    command = [sys.executable, '-I', str(TASK / 'solution/evaluate.py'), '--job-id', 'job_one',
+               '--requests', str(requests), '--out', str(output), '--el', str(el), '--timeout-seconds', '2']
+    process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        process.wait(timeout=5)
+        stdout, stderr = process.communicate(timeout=5)
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.communicate()
+    assert process.returncode != 0
+    assert 'inference requests failed' in stderr.decode()
 
 
 @pytest.mark.parametrize('change', ['job', 'model', 'requests'])
