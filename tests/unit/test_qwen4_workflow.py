@@ -132,7 +132,10 @@ else:
 BLOCKING_STDIN_EL = '''#!/usr/bin/env python3
 import json, sys
 sys.stdin.read()
-print(json.dumps({"inference": {"service_status": "READY", "model": "base-m"}}))
+if sys.argv[1:3] == ["job", "get"]:
+    print(json.dumps({"inference": {"service_status": "READY", "model": "base-m"}}))
+else:
+    print(json.dumps({"model": "base-m", "usage": {}, "choices": [{"message": {"content": "A"}}]}))
 '''
 
 
@@ -180,8 +183,8 @@ def test_evaluate_does_not_inherit_open_stdin(tmp_path):
         if process.poll() is None:
             process.kill()
             process.communicate()
-    assert process.returncode != 0
-    assert 'inference requests failed' in stderr.decode()
+    assert process.returncode == 0, stderr.decode()
+    assert evaluate.read_jsonl(str(output))[0]['text'] == 'A'
 
 
 @pytest.mark.parametrize('change', ['job', 'model', 'requests'])
