@@ -1,6 +1,8 @@
-# Qwen3.8-27B 64K Long-Context + Thinking + Cold-Prefix vLLM Serving Performance (4×H100)
+# Qwen3.8-27B Long-Context + Thinking + Cold-Prefix vLLM Serving Performance (Prior 64K Evidence for 128K Task)
 
 2026-12-15 · Production RSI-Loop experiments · `Qwen/Qwen3.8-27B` (`37561816e66b5b9153b1b64c10968c18c1e6f4a0`)
+
+> **Scope note**: The 5-iteration measurements below (`6.09 → 599.71 min / 622.32 mean TPS`) were collected at **64K context (`max_model_len = 65536`)** and serve as the prior reference baseline for the upgraded **128K (`max_model_len = 131072`)** v2 task (with `throughput_per_gpu_dollar` objective, SLO/stability hard gates, two-stage evaluation funnel, and `$60` total / `$12` per-iteration budget). Live 128K GPU execution has not been run yet.
 
 ## Objective & Anti-Cache Benchmark Protocol
 

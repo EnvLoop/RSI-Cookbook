@@ -1,6 +1,7 @@
 {
   "schema": "rsi-cookbook.loop-summary/v1",
-  "task": "envloop/inference-qwen38-27b-64k-thinking-500tps-vllm",
+  "task": "envloop/inference-qwen38-27b-128k-thinking-500tps-vllm",
+  "evidence_note": "Historical 5-iteration results below were measured at 64K context (max_model_len=65536) and serve as the prior reference baseline for the upgraded 128K (max_model_len=131072) v2 task.",
   "model": {
     "id": "Qwen/Qwen3.8-27B",
     "revision": "37561816e66b5b9153b1b64c10968c18c1e6f4a0"
@@ -23,7 +24,8 @@
     "gpu_type": "H100",
     "replicas": 1
   },
-  "context_window": 65536,
+  "context_window": 131072,
+  "prior_evidence_context_window": 65536,
   "thinking": true,
   "cold_prefix": true,
   "primary_metric": "aggregate_output_tps_c16_min",

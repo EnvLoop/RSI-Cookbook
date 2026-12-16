@@ -1,4 +1,4 @@
-"""Verifier for envloop/inference-qwen38-27b-no-thinking-500tps-vllm deliverables in /output."""
+"""Implementation-agnostic verifier for envloop/inference-qwen38-27b-no-thinking-500tps-vllm deliverables."""
 
 import argparse
 import json
@@ -66,21 +66,8 @@ def evaluate(output_dir: Path) -> tuple[int, list[str]]:
             errors.append("recipe-config.json must pin Qwen/Qwen3.8-27B revision")
         if recipe_cfg.get("tensor_parallel_size") != 1:
             errors.append("recipe-config.json must set tensor_parallel_size=1 for 1x H100")
-        ea = recipe_cfg.get("engine_args")
-        if not isinstance(ea, dict):
-            errors.append("recipe-config.json must include engine_args")
-        else:
-            if ea.get("enforce_eager") is not False:
-                errors.append("engine_args.enforce_eager must be false")
-            if ea.get("quantization") != "fp8" or ea.get("kv_cache_dtype") != "fp8":
-                errors.append("engine_args must enable FP8 weights and FP8 KV cache")
-            if ea.get("language_model_only") is not True:
-                errors.append("engine_args.language_model_only must be true")
-            if not isinstance(ea.get("max_num_seqs"), int) or ea["max_num_seqs"] < 32:
-                errors.append("engine_args.max_num_seqs must be >= 32")
-            spec_cfg = ea.get("speculative_config")
-            if not isinstance(spec_cfg, dict) or spec_cfg.get("method") != "mtp" or spec_cfg.get("num_speculative_tokens") != 1:
-                errors.append("engine_args.speculative_config must enable native MTP-1")
+        if not isinstance(recipe_cfg.get("engine_args"), dict):
+            errors.append("recipe-config.json must include an engine_args object")
 
     if not isinstance(probe_chat, dict) or probe_chat.get("temperature") != 0:
         errors.append("probe-chat.json must set temperature=0")
@@ -89,8 +76,10 @@ def evaluate(output_dir: Path) -> tuple[int, list[str]]:
 
     if not isinstance(report, dict) or report.get("status") != "succeeded":
         errors.append("report.json must record status='succeeded'")
-    elif not isinstance(report.get("reference_best_tps_c16"), (int, float)) or float(report["reference_best_tps_c16"]) < 500.0:
-        errors.append("report.json must record reference_best_tps_c16 >= 500.0")
+    else:
+        measured = report.get("aggregate_output_tps_c16", report.get("reference_best_tps_c16"))
+        if not isinstance(measured, (int, float)) or float(measured) < 500.0:
+            errors.append("report.json must record aggregate_output_tps_c16 (or reference_best_tps_c16) >= 500.0")
 
     return (1 if not errors else 0), errors
 

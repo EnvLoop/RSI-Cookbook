@@ -18,7 +18,7 @@ from rsi_cookbook.runner import discover_tasks, main as runner_main, stage_task,
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ALL_TASK_SLUGS = [
     "bench-codex-rollout-harbor",
-    "inference-qwen38-27b-64k-thinking-500tps-vllm",
+    "inference-qwen38-27b-128k-thinking-500tps-vllm",
     "inference-qwen38-27b-no-thinking-500tps-vllm",
     "sandbox-sft-data-process",
     "train-qwen35-0-8b-lora-sft-swift",
@@ -138,9 +138,11 @@ def test_runner_stage_modes_and_guards(tmp_path: Path) -> None:
     assert (cookbook_dir / "instruction.md").is_file()
     assert (cookbook_dir / "environment/settings.example.toml").is_file()
     assert (cookbook_dir / "solution/solve.sh").is_file()
-    assert (cookbook_dir / "README.md").is_file()
+    assert not (cookbook_dir / "README.md").exists()
     assert not (cookbook_dir / "tests").exists()
     assert (cookbook_dir / "stage.json").is_file()
+    # Tasks must not ship per-task README.md files that could leak solutions.
+    assert not list((REPO_ROOT / "tasks").glob("*/README.md"))
 
     # Re-staging without --force fails on non-empty directory.
     with pytest.raises(FileExistsError):

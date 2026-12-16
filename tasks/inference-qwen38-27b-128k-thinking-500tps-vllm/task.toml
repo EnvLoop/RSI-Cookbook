@@ -1,16 +1,16 @@
 schema_version = "1.4"
 artifacts = [
-  { source = "/output", destination = "qwen38-64k-thinking-500tps" },
+  { source = "/output", destination = "qwen38-128k-thinking-500tps" },
 ]
 
 [task]
-name = "envloop/inference-qwen38-27b-64k-thinking-500tps-vllm"
-version = "0.1.0"
-description = "Optimize Qwen3.8-27B vLLM inference under true 64K long context, explicit thinking, and strict cold-prefix anti-cache enforcement on 4x H100 from 6.09 TPS baseline to >= 500 aggregate output TPS at C16 (599.71 min / 622.32 mean TPS, 20/20 quality)."
+name = "envloop/inference-qwen38-27b-128k-thinking-500tps-vllm"
+version = "0.2.0"
+description = "Optimize Qwen3.8-27B vLLM serving under 128K context, explicit thinking, and strict cold-prefix anti-cache rules to maximize throughput per GPU dollar while meeting C16 >= 500 TPS, latency SLO, stability, and quality gates."
 authors = [
   { name = "EnvLoop" },
 ]
-keywords = ["rsi", "inference", "vllm", "qwen3.8-27b", "64k", "long-context", "thinking", "cold-prefix", "fp8", "fa4", "triton-gdn", "mtp"]
+keywords = ["rsi", "inference", "vllm", "qwen3.8-27b", "128k", "long-context", "thinking", "cold-prefix", "slo"]
 
 [metadata]
 difficulty = "hard"
@@ -27,7 +27,7 @@ build_timeout_sec = 300.0
 network_mode = "public"
 
 [agent]
-timeout_sec = 7200.0
+timeout_sec = 10800.0
 
 [verifier]
 timeout_sec = 180.0
@@ -51,8 +51,13 @@ cpus = 16
 memory_mb = 131072
 storage_mb = 262144
 gpus = 4
-gpu_types = ["H100"]
+gpu_types = ["H100", "H200"]
 
 [rsi_loop.budget]
-deadline_sec = 3600
-max_cost_usd = 100.0
+deadline_sec = 10800
+max_cost_usd = 60.0
+gpu_budget_usd = 50.0
+agent_token_budget_usd = 10.0
+max_iter_cost_usd = 12.0
+per_iter_timeout_sec = 1500
+idle_stop_sec = 300

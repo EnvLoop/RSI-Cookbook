@@ -5,12 +5,12 @@ artifacts = [
 
 [task]
 name = "envloop/inference-qwen38-27b-no-thinking-500tps-vllm"
-version = "0.1.0"
-description = "Optimize Qwen3.8-27B vLLM inference (thinking disabled) on 1x H100 from 18 TPS baseline to >= 500 aggregate output TPS at C16 without quality regression."
+version = "0.2.0"
+description = "Optimize Qwen3.8-27B vLLM serving (thinking disabled) on 1x H100 to reach >= 500 aggregate output TPS at C16 without quality regression."
 authors = [
   { name = "EnvLoop" },
 ]
-keywords = ["rsi", "inference", "vllm", "qwen3.8-27b", "no-thinking", "fp8", "mtp", "throughput"]
+keywords = ["rsi", "inference", "vllm", "qwen3.8-27b", "no-thinking", "throughput"]
 
 [metadata]
 difficulty = "hard"

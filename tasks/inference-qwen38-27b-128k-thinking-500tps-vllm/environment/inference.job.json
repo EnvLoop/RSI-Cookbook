@@ -2,7 +2,7 @@
   "spec": {
     "schema": "envloop.job/v2",
     "type": "inference",
-    "name": "cookbook-qwen38-64k-thinking-500tps",
+    "name": "cookbook-qwen38-128k-thinking-500tps",
     "runner": "envloop/bash@RUNNER_FULL_COMMIT",
     "recipe": "envloop/inference-qwen38-27b-vllm@7742edd7574f26d5fe8bac2d9c4108d0d01be63ba481c39c883c570b6e40ae9c",
     "resources": {
@@ -17,13 +17,14 @@
       "max_replicas": 1
     },
     "params": {
-      "max_model_len": 65536,
-      "max_num_batched_tokens": 65536,
+      "model_download_source": "huggingface",
+      "prefetch_base_model": true,
+      "max_model_len": 131072,
       "tensor_parallel_size": 4,
-      "gpu_memory_utilization": 0.94
+      "data_parallel_size": 1
     },
     "budget": {
-      "max_cost_usd": 35
+      "max_cost_usd": 12
     }
   }
 }
