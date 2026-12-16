@@ -1,0 +1,39 @@
+{
+  "spec": {
+    "schema": "envloop.job/v2",
+    "type": "train",
+    "name": "cookbook-qwen4-muirbench-sft",
+    "runner": "envloop/bash@RUNNER_FULL_COMMIT",
+    "recipe": "envloop/train-qwen4-35b-a3b-lora-sft-swift@RECIPE_INDEX_SHA256",
+    "resources": {
+      "gpus": 2,
+      "gpu_type": "H200",
+      "cpus": 32,
+      "memory_mb": 393216,
+      "storage_mb": 524288,
+      "shm_mb": 32768
+    },
+    "inputs": {
+      "train_dataset": {
+        "uri": "envloop://datasets/envloop/cookbook-qwen4-muirbench@DATASET_VERSION",
+        "manifest_sha256": "DATASET_MANIFEST_SHA256",
+        "config": "default",
+        "split": "train"
+      }
+    },
+    "params": {
+      "max_steps": "CANDIDATE_MAX_STEPS",
+      "max_length": 8192,
+      "timeout_seconds": 5400,
+      "max_retries": 0
+    },
+    "outputs": {
+      "model": "envloop/cookbook-qwen4-muirbench-sft",
+      "revision": "RUN_REVISION"
+    },
+    "budget": {
+      "max_cost_usd": 5
+    }
+  },
+  "request_id": "REQUEST_ID"
+}

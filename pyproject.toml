@@ -15,6 +15,13 @@ dependencies = [
     "envloop-cli[asset]>=2.43.0",
 ]
 
+[project.optional-dependencies]
+muirbench = [
+    "Pillow>=13.0.0,<14",
+    "pyarrow>=26.0.1,<27",
+    "tokenizers>=0.23.3,<1",
+]
+
 [project.scripts]
 rsi-cookbook = "rsi_cookbook.runner:main"
 

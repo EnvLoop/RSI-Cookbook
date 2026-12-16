@@ -201,3 +201,47 @@ el job get "$INFERENCE_JOB" --json > "$OUT/inference-final.json"
 - [Swift Qwen4 SFT Recipe](https://github.com/EnvLoop/envloop-recipe/tree/8bcaa394b1b3c9fae7b5522203db77d180729cb2/envloop_recipe/recipes/train/train-qwen4-35b-a3b-lora-sft-swift)
 - [vLLM Qwen4 推理 Recipe](https://github.com/EnvLoop/envloop-recipe/tree/8bcaa394b1b3c9fae7b5522203db77d180729cb2/envloop_recipe/recipes/inference/qwen4-35b-a3b-vllm)
 - [统一 Bash Runner](https://github.com/EnvLoop/EnvHub/blob/f1f57d18e6b7077a21e7d687b8382578d0b88ab5/runners/bash/runner.toml)
+
+## 6. 多图 MuirBench：基础模型与 LoRA 适配器的同口径评测
+
+上面各节只验证两步合成 SFT 与基础模型推理。本节给出真实评测工具：在固定 HF revision 的
+[MuirBench](https://huggingface.co/datasets/MUIRBENCH/MUIRBENCH)（CC-BY-4.0，
+revision `4c393cffc985c77d28de3b9045e2e5186920df80`）上比较基础模型与 LoRA。
+工具在 `solution/muirbench/`，评测与计分只依赖标准库。可在仓库根目录用
+`python -m pip install -e '.[muirbench]'` 安装预处理依赖。精确文本 token 计数需通过
+`--tokenizer-json` 指定固定模型 revision 的 `tokenizer-compat/tokenizer.json`；
+省略时按字符数估算，报告会记录所用方法。
+
+```bash
+M=tasks/train-qwen4-35b-a3b-lora-sft-swift-vllm/solution/muirbench
+python -I $M/prepare.py --plan                      # 离线查看固定参数
+python -I $M/prepare.py --output outputs/muirbench  # 下载固定 revision 的分片并生成资产
+```
+
+- **划分**：共享图片字节或 `counterpart_idx` 相连的题目归为一组，整组只进一个 split；
+  超过 10 题的组整体排除。固定种子下按任务分层得到 train 240 / dev 98 / test 200，并断言无组或图片跨 split。
+- **训练 Dataset 只含 train**：dev 的 SFT 格式记录在 `dev-eval/`，只能作为独立 `eval_dataset`，不进入梯度；
+  test 标签只写入 `private/test.labels.jsonl`，调参期间不得读取。
+- **主指标**：测试集选项字母精确匹配准确率，无效回复算错。同时报告绝对百分点和相对涨幅；
+  基线为 0 时相对涨幅为空，不得声称。`score.py` 提供按组的配对 bootstrap 区间。
+- **上下文长度**：图片重编码为最长边 640。图片 token 按固定 Qwen4 处理器规则
+  （patch 16 × merge 2，每图 +2 个标记）计算，文本计数方法见生成的 `report.json`；整体长度仍是估算，
+  没有运行远程处理器代码。结果：2–8 图/题，估计 prompt 约 200–2500 token（中位约 800–1000），
+  属于多图中等长度，**不是长上下文评测**，不要据此声称长上下文能力。
+- **训练模板**：`environment/muirbench.train.job.json`（`max_length` 8192，预算 5 美元，
+  步数等候选参数在提交时填写）。
+
+评测同一个推理 Job：
+
+```bash
+python -I $M/run_eval.py --job-id "$BASE_JOB" --requests outputs/muirbench/eval/dev.requests.jsonl \
+  --out outputs/preds/dev.base.jsonl
+python -I $M/score.py --labels outputs/muirbench/eval/dev.labels.jsonl \
+  --baseline outputs/preds/dev.base.jsonl --candidate outputs/preds/dev.cand.jsonl
+```
+
+`run_eval.py` 对基础模型与适配器使用同一份请求（temperature 0、max_tokens 16、关闭 thinking），
+适配器通过 `--model` 传入服务别名，并记录实际应答的模型名；服务模型在运行中变化、请求缺失会报错，
+失败请求记为错误而不是静默丢弃。适配器评测需要接受 `inputs.checkpoint` 的推理 Recipe
+（`environment/muirbench.inference.adapter.job.json`）。旧版本未声明该输入，使用前应核对所选
+Recipe 的参数声明；不能用基础模型的回答代替适配器结果。
