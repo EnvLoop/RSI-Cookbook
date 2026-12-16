@@ -11,11 +11,57 @@ from typing import Any
 
 SUCCEEDED_STATUSES: frozenset[str] = frozenset({"succeeded", "completed"})
 TERMINAL_STATUSES: frozenset[str] = SUCCEEDED_STATUSES | frozenset({"failed", "cancelled"})
+ENVLOOP_SCOPE_FIELDS: tuple[str, ...] = ("BASE_URL", "API_KEY", "WORKSPACE_ID", "PROJECT_ID")
+_PROD_API_ORIGIN = "https://api.envloop.ai"
 _ERROR_CODE_RE = re.compile(r"^Error: ([A-Z][A-Z0-9_]+)$", re.MULTILINE)
 
 
 class ElCommandError(RuntimeError):
     """Raised when an `el` CLI invocation fails without a recoverable terminal Job payload."""
+
+
+def resolve_envloop_env(
+    env_name: str | None = None,
+    *,
+    base_env: Mapping[str, str] | None = None,
+    cli_home: Path | str | None = None,
+    require_prod_origin: bool = False,
+) -> dict[str, str]:
+    """Resolve EnvLoop credentials with atomic fallback from `ENVLOOP_<ENV>_*` to generic `ENVLOOP_*`.
+
+    When `env_name` is `"active"` or `None`, reads generic `ENVLOOP_*` directly.
+    When `env_name` is a named environment (such as `"local"`, `"staging"`, or `"prod"`):
+    - If all four `ENVLOOP_<ENV>_*` variables are set, projects them onto `ENVLOOP_*`.
+    - If none of the four scoped variables are set, falls back to generic `ENVLOOP_*`.
+    - If only a subset of scoped variables are set, raises `ValueError` to prevent mixing
+      credentials across environments.
+    """
+    merged = dict(os.environ if base_env is None else base_env)
+    normalized = (env_name or "active").strip().lower()
+    if normalized != "active":
+        prefix = f"ENVLOOP_{normalized.upper()}_"
+        scoped = {field: merged.get(f"{prefix}{field}", "") for field in ENVLOOP_SCOPE_FIELDS}
+        present = [field for field, value in scoped.items() if value]
+        if len(present) == len(ENVLOOP_SCOPE_FIELDS):
+            for field, value in scoped.items():
+                merged[f"ENVLOOP_{field}"] = value
+        elif present:
+            missing = [f"{prefix}{field}" for field in ENVLOOP_SCOPE_FIELDS if not scoped[field]]
+            raise ValueError(f"Missing {', '.join(missing)}")
+        else:
+            for field in ENVLOOP_SCOPE_FIELDS:
+                if not merged.get(f"ENVLOOP_{field}"):
+                    raise ValueError(f"Missing {prefix}{field} (or generic ENVLOOP_{field})")
+    else:
+        for field in ENVLOOP_SCOPE_FIELDS:
+            if not merged.get(f"ENVLOOP_{field}"):
+                raise ValueError(f"Missing ENVLOOP_{field}")
+    if require_prod_origin and normalized == "prod":
+        if merged["ENVLOOP_BASE_URL"].rstrip("/") != _PROD_API_ORIGIN:
+            raise ValueError(f"Expected the production API origin ({_PROD_API_ORIGIN})")
+    if cli_home is not None:
+        merged["ENVLOOP_HOME"] = str(cli_home)
+    return merged
 
 
 def write_json_atomic(path: Path, value: object) -> None:

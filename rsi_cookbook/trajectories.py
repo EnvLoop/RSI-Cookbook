@@ -7,11 +7,11 @@ from pathlib import Path
 import re
 from typing import Any
 
-from envhub.trajectory.evidence import parse
-
 
 def convert_proxyhub_trajectory(raw: bytes, *, job_id: str, trial_id: str) -> list[dict[str, Any]]:
     """Convert raw ProxyHub `trajectory.jsonl` bytes into one record dict per model call."""
+    from envhub.trajectory.evidence import parse
+
     complete, events = parse(raw)
     if not complete:
         raise ValueError("TRAJECTORY_INCOMPLETE: capture is incomplete; keep the original evidence for diagnosis.")

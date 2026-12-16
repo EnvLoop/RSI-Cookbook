@@ -3,9 +3,13 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TASK_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-ENV_DIR="/workspace/environment"
-if [[ ! -d "$ENV_DIR" ]]; then
-  ENV_DIR="$TASK_DIR/environment"
+ENV_DIR="${RSI_ENV_DIR:-}"
+if [[ -z "$ENV_DIR" ]]; then
+  if [[ -d "/workspace/environment" ]]; then
+    ENV_DIR="/workspace/environment"
+  else
+    ENV_DIR="$TASK_DIR/environment"
+  fi
 fi
 OUTPUT_DIR="${RSI_OUTPUT_DIR:-/output}"
 mkdir -p "$OUTPUT_DIR"

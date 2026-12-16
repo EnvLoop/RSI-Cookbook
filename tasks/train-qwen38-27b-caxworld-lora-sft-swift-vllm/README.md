@@ -179,6 +179,7 @@ export ENVLOOP_PROD_BASE_URL=https://api.envloop.ai
 export ENVLOOP_PROD_WORKSPACE_ID='<workspace-id>'
 export ENVLOOP_PROD_PROJECT_ID='<project-id>'
 # Set ENVLOOP_PROD_API_KEY from your secret store before running.
+# Or use --env active (or omit ENVLOOP_PROD_*) to reuse generic ENVLOOP_* credentials.
 python tasks/train-qwen38-27b-caxworld-lora-sft-swift-vllm/solution/run.py \
   --env prod --output outputs/caxworld-swift-27b-prod --confirm-paid
 ```

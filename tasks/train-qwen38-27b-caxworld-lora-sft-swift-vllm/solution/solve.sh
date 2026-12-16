@@ -10,8 +10,16 @@ python3 -B "$SCRIPT_DIR/dataset1.py" --show-settings --train-profile "${RSI_TRAI
 
 if [[ "${RSI_CONFIRM_PAID:-0}" == "1" ]]; then
   LIVE_OUT="$OUTPUT_DIR/live-run"
+  TARGET_ENV="${RSI_ENV:-}"
+  if [[ -z "$TARGET_ENV" ]]; then
+    if [[ -n "${ENVLOOP_PROD_BASE_URL:-}${ENVLOOP_PROD_API_KEY:-}${ENVLOOP_PROD_WORKSPACE_ID:-}${ENVLOOP_PROD_PROJECT_ID:-}" ]]; then
+      TARGET_ENV="prod"
+    else
+      TARGET_ENV="active"
+    fi
+  fi
   python3 -B "$SCRIPT_DIR/run.py" \
-    --env "${RSI_ENV:-prod}" \
+    --env "$TARGET_ENV" \
     --output "$LIVE_OUT" \
     --confirm-paid
   cp "$LIVE_OUT/report.json" "$OUTPUT_DIR/report.json"

@@ -9,8 +9,16 @@ python3 -B "$SCRIPT_DIR/run.py" --plan > "$OUTPUT_DIR/plan.json"
 
 if [[ "${RSI_CONFIRM_PAID:-0}" == "1" && -n "${RSI_ASSETS_CONFIG:-}" ]]; then
   RUN_OUT="$OUTPUT_DIR/live-run"
+  TARGET_ENV="${RSI_ENV:-}"
+  if [[ -z "$TARGET_ENV" ]]; then
+    if [[ -n "${ENVLOOP_LOCAL_BASE_URL:-}${ENVLOOP_LOCAL_API_KEY:-}${ENVLOOP_LOCAL_WORKSPACE_ID:-}${ENVLOOP_LOCAL_PROJECT_ID:-}" ]]; then
+      TARGET_ENV="local"
+    else
+      TARGET_ENV="active"
+    fi
+  fi
   python3 -B "$SCRIPT_DIR/run.py" \
-    --env "${RSI_ENV:-local}" \
+    --env "$TARGET_ENV" \
     --config "$RSI_ASSETS_CONFIG" \
     --confirm-paid \
     --max-cost-usd "${RSI_MAX_COST_USD:-10}" \

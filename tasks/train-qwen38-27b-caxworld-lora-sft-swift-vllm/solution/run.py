@@ -37,6 +37,33 @@ class CLIError(RuntimeError):
         super().__init__(f"{' '.join(command[:2])} failed ({self.code})")
 
 
+def resolve_envloop_env(env_name, cli_home, base_env=None):
+    env = dict(os.environ if base_env is None else base_env)
+    fields = ('BASE_URL', 'API_KEY', 'WORKSPACE_ID', 'PROJECT_ID')
+    if env_name != 'active':
+        prefix = f'ENVLOOP_{env_name.upper()}_'
+        scoped = {field: env.get(prefix + field, '') for field in fields}
+        present = [field for field, value in scoped.items() if value]
+        if len(present) == len(fields):
+            for field, value in scoped.items():
+                env['ENVLOOP_' + field] = value
+        elif present:
+            missing = [prefix + field for field in fields if not scoped[field]]
+            raise ValueError(f'Missing {", ".join(missing)}')
+        else:
+            for field in fields:
+                if not env.get('ENVLOOP_' + field):
+                    raise ValueError(f'Missing {prefix}{field} (or generic ENVLOOP_{field})')
+    else:
+        for field in fields:
+            if not env.get('ENVLOOP_' + field):
+                raise ValueError(f'Missing ENVLOOP_{field}')
+    if env_name == 'prod' and env['ENVLOOP_BASE_URL'].rstrip('/') != 'https://api.envloop.ai':
+        raise ValueError('Expected the production API origin')
+    env['ENVLOOP_HOME'] = str(cli_home)
+    return env
+
+
 class Cookbook:
     def __init__(self, args, cli_home):
         self.args = args
@@ -45,15 +72,7 @@ class Cookbook:
         self.refs = tomllib.loads((ENV_DIR / 'assets.toml').read_text(encoding='utf-8'))['assets']
         if self.native:
             self.refs['train'] = args.native_train_recipe
-        self.env = dict(os.environ, ENVLOOP_HOME=cli_home)
-        for field in ('BASE_URL', 'API_KEY', 'WORKSPACE_ID', 'PROJECT_ID'):
-            key = 'ENVLOOP_' + field
-            scoped_key = f'ENVLOOP_{args.env.upper()}_{field}'
-            if not self.env.get(scoped_key):
-                raise ValueError(f'Missing {scoped_key}')
-            self.env[key] = self.env[scoped_key]
-        if args.env == 'prod' and self.env['ENVLOOP_BASE_URL'].rstrip('/') != 'https://api.envloop.ai':
-            raise ValueError('Expected the production API origin')
+        self.env = resolve_envloop_env(args.env, cli_home)
         self.owner = {key: self.env['ENVLOOP_' + key.upper()] for key in ('workspace_id', 'project_id')}
         self.report = {'status': 'running', 'run_id': uuid4().hex, 'environment': args.env, 'jobs': {},
                        'assets': self.refs, 'model': MODEL, 'model_revision': REVISION, 'trainer': 'swift',
@@ -364,7 +383,7 @@ def paired_scores(base, lora):
 
 def main():
     parser = argparse.ArgumentParser(description='Train and evaluate a Swift LoRA on CaxWorld desktop actions')
-    parser.add_argument('--env', choices=('prod', 'staging', 'local'), default='prod')
+    parser.add_argument('--env', choices=('active', 'prod', 'staging', 'local'), default='prod')
     parser.add_argument('--source', type=Path, help='Use a local copy of the pinned bundle')
     parser.add_argument('--prepare-native', action='store_true', help='Prepare original tool traces locally')
     parser.add_argument('--native-train-recipe', help='Run native tool-trace LoRA with a newly published immutable Recipe')

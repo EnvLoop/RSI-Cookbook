@@ -15,6 +15,9 @@ dependencies = [
     "envloop-cli[asset]>=2.43.0",
 ]
 
+[project.scripts]
+rsi-cookbook = "rsi_cookbook.runner:main"
+
 [tool.hatch.build.targets.wheel]
 packages = ["rsi_cookbook"]
 
