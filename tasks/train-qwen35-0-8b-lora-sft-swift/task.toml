@@ -1,0 +1,55 @@
+schema_version = "1.4"
+artifacts = [
+  { source = "/output", destination = "swift-sft" },
+]
+
+[task]
+name = "envloop/train-qwen35-0-8b-lora-sft-swift"
+version = "0.1.0"
+description = "Run unified Swift text LoRA SFT on Qwen3.5-0.8B, verify per-step loss and worker Checkpoint download, and confirm GPU release."
+authors = [
+  { name = "EnvLoop" },
+]
+keywords = ["rsi", "train", "qwen3.5", "lora", "sft", "swift"]
+
+[metadata]
+difficulty = "medium"
+taxonomy = ["code/shell/command-exec"]
+rsi_domain = "ai-model"
+
+[environment]
+os = "linux"
+cpus = 2
+memory_mb = 4096
+storage_mb = 20480
+gpus = 0
+build_timeout_sec = 300.0
+network_mode = "public"
+
+[agent]
+timeout_sec = 3600.0
+
+[verifier]
+timeout_sec = 180.0
+environment_mode = "separate"
+
+[rsi_loop]
+schema_version = "rsi-loop.task/v1"
+job_types = ["train"]
+runner = "envloop/bash"
+recipes = ["envloop/train-sft"]
+spec_templates = [
+  "environment/assets.example.toml",
+  "environment/records.jsonl",
+]
+
+[rsi_loop.compute]
+cpus = 8
+memory_mb = 65536
+storage_mb = 153600
+gpus = 1
+gpu_types = ["H100", "H200"]
+
+[rsi_loop.budget]
+deadline_sec = 2400
+max_cost_usd = 10.0

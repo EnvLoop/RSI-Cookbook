@@ -1,7 +1,11 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
 [project]
 name = "rsi-cookbook"
 version = "0.1.0"
-description = "Practical examples and tutorials for RSI workflows with EnvLoop"
+description = "Harbor RSI tasks, reusable workflow helpers, and tutorials for EnvLoop"
 readme = "README.md"
 authors = [
     { name = "dengwx2026", email = "dengwx2026@gmail.com" }
@@ -11,8 +15,11 @@ dependencies = [
     "envloop-cli[asset]>=2.43.0",
 ]
 
+[tool.hatch.build.targets.wheel]
+packages = ["rsi_cookbook"]
+
 [tool.pyrefly]
 preset = "strict"
 python-version = "3.12"
-project-includes = ["tutorials"]
-replace-imports-with-any = ["envloop", "envloop.*"]
+project-includes = ["rsi_cookbook", "tutorials"]
+replace-imports-with-any = ["envloop", "envloop.*", "envhub", "envhub.*"]

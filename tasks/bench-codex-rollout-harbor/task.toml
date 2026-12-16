@@ -1,0 +1,50 @@
+schema_version = "1.4"
+artifacts = [
+  { source = "/output", destination = "rollout" },
+]
+
+[task]
+name = "envloop/bench-codex-rollout-harbor"
+version = "0.1.0"
+description = "Prepare an external-model Harbor Codex Bench Profile with ProxyHub trajectory capture and export per-call Record Datasets."
+authors = [
+  { name = "EnvLoop" },
+]
+keywords = ["rsi", "harbor", "codex", "proxyhub", "trajectory", "bench"]
+
+[metadata]
+difficulty = "medium"
+taxonomy = ["code/shell/command-exec"]
+rsi_domain = "ai-agent"
+
+[environment]
+os = "linux"
+cpus = 2
+memory_mb = 4096
+storage_mb = 10240
+gpus = 0
+build_timeout_sec = 300.0
+network_mode = "public"
+
+[agent]
+timeout_sec = 3600.0
+
+[verifier]
+timeout_sec = 180.0
+environment_mode = "separate"
+
+[rsi_loop]
+schema_version = "rsi-loop.task/v1"
+job_types = ["bench"]
+runner = "envloop/harbor"
+spec_templates = ["environment/settings.example.toml"]
+
+[rsi_loop.compute]
+cpus = 4
+memory_mb = 5632
+storage_mb = 32768
+gpus = 0
+
+[rsi_loop.budget]
+deadline_sec = 21000
+max_cost_usd = 10.0

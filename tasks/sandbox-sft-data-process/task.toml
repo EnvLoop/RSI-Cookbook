@@ -1,0 +1,56 @@
+schema_version = "1.4"
+artifacts = [
+  { source = "/output", destination = "sft-data-process" },
+]
+
+[task]
+name = "envloop/sandbox-sft-data-process"
+version = "0.1.0"
+description = "Filter and normalize SFT conversation JSONL with envloop/sft-data-process and optional Qwen3.8-27B LLM Judge."
+authors = [
+  { name = "EnvLoop" },
+]
+keywords = ["rsi", "sandbox", "sft", "data-curation", "llm-judge"]
+
+[metadata]
+difficulty = "medium"
+taxonomy = ["cowork/analytics/data-preparation"]
+rsi_domain = "ai-data"
+
+[environment]
+os = "linux"
+cpus = 2
+memory_mb = 4096
+storage_mb = 20480
+gpus = 0
+build_timeout_sec = 300.0
+network_mode = "public"
+
+[agent]
+timeout_sec = 3600.0
+
+[verifier]
+timeout_sec = 180.0
+environment_mode = "separate"
+
+[rsi_loop]
+schema_version = "rsi-loop.task/v1"
+job_types = ["sandbox", "inference"]
+runner = "envloop/bash"
+recipes = ["envloop/sft-data-process", "envloop/qwen38-27b-vllm"]
+spec_templates = [
+  "environment/pipeline.json",
+  "environment/records.jsonl",
+  "environment/judge-records.jsonl",
+]
+
+[rsi_loop.compute]
+cpus = 2
+memory_mb = 4096
+storage_mb = 20480
+gpus = 1
+gpu_types = ["H100"]
+
+[rsi_loop.budget]
+deadline_sec = 2100
+max_cost_usd = 10.0
