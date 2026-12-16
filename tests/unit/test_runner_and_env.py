@@ -219,3 +219,44 @@ def test_rsi_cookbook_project_skill_layout_and_frontmatter() -> None:
     assert "description:" in frontmatter
     assert "Iron Law: Open-Source Information Security" in text
     assert "AK" in text and "ENVLOOP_API_KEY" in text
+
+
+def test_repository_opensource_security_hygiene() -> None:
+    import re
+
+    tracked = subprocess.check_output(
+        ["git", "-C", str(REPO_ROOT), "ls-files"],
+        text=True,
+    ).splitlines()
+    secret_re = re.compile(
+        r"(AKIA[0-9A-Z]{16}|LTAI[A-Za-z0-9]{12,}|AKID[A-Za-z0-9]{16,}|"
+        r"sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9_]{20,}|hf_[A-Za-z0-9]{20,}|"
+        r"-----BEGIN [A-Z ]*PRIVATE KEY-----|r2\.cloudflarestorage\.com|"
+        r"X-Amz-Signature=[A-Za-z0-9]{16,}|Bearer\s+[A-Za-z0-9._-]{20,})"
+    )
+    internal_re = re.compile(
+        r"\b(zhanglezhong|zlz|xuanji|envplatform_vast_search|vast_live_market|JobMaster|SkyPilot)\b|"
+        r"/internal/serving/resolve",
+        re.IGNORECASE,
+    )
+    skip = {
+        "tests/unit/test_runner_and_env.py",
+        ".agents/skills/rsi-cookbook/SKILL.md",
+    }
+    violations: list[str] = []
+    for rel in tracked:
+        if rel in skip:
+            continue
+        path = REPO_ROOT / rel
+        if not path.is_file() or path.is_symlink():
+            continue
+        try:
+            content = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        for lineno, line in enumerate(content.splitlines(), 1):
+            if secret_re.search(line):
+                violations.append(f"secret pattern in {rel}:{lineno}")
+            if internal_re.search(line):
+                violations.append(f"internal/personal exposure in {rel}:{lineno}: {line.strip()[:80]}")
+    assert not violations, "Open-source security hygiene violations:\n" + "\n".join(violations)
