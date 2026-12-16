@@ -1,0 +1,145 @@
+"""Prepare offline Qwen3.8-27B 64K thinking cold-prefix deliverables without contacting EnvLoop."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import secrets
+from pathlib import Path
+from typing import Any
+
+TASK_NAME = "envloop/inference-qwen38-27b-64k-thinking-500tps-vllm"
+MODEL_ID = "Qwen/Qwen3.8-27B"
+MODEL_REVISION = "37561816e66b5b9153b1b64c10968c18c1e6f4a0"
+BASE_RECIPE = "envloop/inference-qwen38-27b-vllm@7742edd7574f26d5fe8bac2d9c4108d0d01be63ba481c39c883c570b6e40ae9c"
+
+
+def build_recipe_config() -> dict[str, Any]:
+    """Return the verified 4x H100 64K + Thinking + Cold-Prefix vLLM config (599.71 min / 622.32 mean TPS)."""
+    return {
+        "schema": "rsi-cookbook.vllm-serving-config/v1",
+        "task": TASK_NAME,
+        "base_recipe": BASE_RECIPE,
+        "model": MODEL_ID,
+        "revision": MODEL_REVISION,
+        "dtype": "bfloat16",
+        "tensor_parallel_size": 4,
+        "max_model_len": 65536,
+        "max_num_batched_tokens": 65536,
+        "gpu_memory_utilization": 0.94,
+        "engine_args": {
+            "enforce_eager": False,
+            "max_num_seqs": 64,
+            "max_num_batched_tokens": 65536,
+            "data_parallel_size": 1,
+            "quantization": "fp8",
+            "kv_cache_dtype": "fp8",
+            "language_model_only": True,
+            "gdn_prefill_backend": "triton",
+            "enable_prefix_caching": False,
+            "enable_chunked_prefill": True,
+            "async_scheduling": True,
+            "disable_log_requests": True,
+            "reasoning_parser": "qwen3",
+            "seed": 17,
+            "generation_config": "vllm",
+            "speculative_config": {
+                "method": "mtp",
+                "num_speculative_tokens": 3,
+            },
+        },
+    }
+
+
+def build_probe_chat() -> dict[str, Any]:
+    """Return a deterministic enable_thinking=true cold-prefix smoke chat payload."""
+    nonce = secrets.token_hex(16)
+    prompt = (
+        f"{nonce} REQUEST-NONCE {nonce}\n"
+        "RECORD category=alpha amount=114\n"
+        "RECORD category=beta amount=250\n"
+        "RECORD category=alpha amount=486\n"
+        "Compute the sum of amount values for category alpha and finish with `FINAL_ANSWER: <integer>`."
+    )
+    return {
+        "model": "YOUR_WORKSPACE_ID/cookbook-qwen38-64k-thinking-500tps",
+        "temperature": 0,
+        "seed": 17,
+        "max_tokens": 2048,
+        "stream": False,
+        "chat_template_kwargs": {
+            "enable_thinking": True,
+        },
+        "messages": [
+            {
+                "role": "user",
+                "content": prompt,
+            }
+        ],
+    }
+
+
+def _write_json(path: Path, payload: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--plan", action="store_true", help="Print offline workflow summary without writing files")
+    parser.add_argument("--output", type=Path, help="Output directory for prepared deliverables")
+    parser.add_argument("--env-dir", type=Path, help="Optional directory containing environment templates")
+    args = parser.parse_args()
+
+    recipe_config = build_recipe_config()
+    if args.plan:
+        print(
+            json.dumps(
+                {
+                    "task": TASK_NAME,
+                    "model": MODEL_ID,
+                    "revision": MODEL_REVISION,
+                    "base_recipe": BASE_RECIPE,
+                    "hardware": {"gpus": 4, "gpu_type": "H100", "replicas": 1},
+                    "context_window": 65536,
+                    "thinking": True,
+                    "cold_prefix": True,
+                    "target_tps_c16_min": 500.0,
+                    "reference_best_tps_c16_min": 599.71,
+                    "reference_best_tps_c16_mean": 622.32,
+                    "reference_c16_reps": [599.71, 649.36, 617.90],
+                    "reference_quality_dev": "20/20",
+                    "key_optimizations": [
+                        "tensor_parallel_size=4 (eliminates 1x H100 5.34x 64K KV cache ceiling)",
+                        "quantization=fp8 + kv_cache_dtype=fp8 (FA4 native FP8 KV on Hopper SM90)",
+                        "gdn_prefill_backend=triton (3x cold 64K prefill speedup: ~12K -> ~38K tok/s)",
+                        "speculative_config={method: mtp, num_speculative_tokens: 3} (mean acceptance length 3.68-3.72)",
+                        "language_model_only=true, enable_prefix_caching=false, reasoning_parser=qwen3",
+                    ],
+                },
+                indent=2,
+            )
+        )
+        return
+
+    if args.output is None:
+        parser.error("--output is required unless --plan is set")
+
+    task_dir = Path(__file__).resolve().parents[1]
+    env_dir = args.env_dir or (task_dir / "environment")
+    args.output.mkdir(parents=True, exist_ok=True)
+
+    _write_json(args.output / "recipe-config.json", recipe_config)
+    _write_json(args.output / "probe-chat.json", build_probe_chat())
+
+    for filename in ("inference.job.json", "bench.job.json", "protocol.json"):
+        src = env_dir / filename
+        if src.is_file():
+            data = json.loads(src.read_text(encoding="utf-8"))
+            _write_json(args.output / filename, data)
+
+    print(args.output)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,103 @@
+{
+  "schema": "rsi-cookbook.loop-summary/v1",
+  "task": "envloop/inference-qwen38-27b-64k-thinking-500tps-vllm",
+  "model": {
+    "id": "Qwen/Qwen3.8-27B",
+    "revision": "37561816e66b5b9153b1b64c10968c18c1e6f4a0"
+  },
+  "base_recipe": "envloop/inference-qwen38-27b-vllm@7742edd7574f26d5fe8bac2d9c4108d0d01be63ba481c39c883c570b6e40ae9c",
+  "persisted_platform_recipe": "envloop/inference-qwen38-27b-64k-thinking-vllm-rsi-20261216",
+  "recipe_revisions": [
+    {"revision": "v1", "iteration": 1, "topology": "1x H100 (TP1)", "delta": "BF16 baseline, enforce_eager=true, max_num_seqs=1, 64K + thinking", "outcome": "scored_6.09_tps"},
+    {"revision": "v2", "iteration": 2, "topology": "1x H100 (TP1)", "delta": "FP8 weights + FP8 KV + CUDA Graphs + max_num_seqs=64", "outcome": "scored_43.33_tps_kv_capped"},
+    {"revision": "v3", "iteration": 3, "topology": "4x H100 (TP4)", "delta": "tensor_parallel_size 1 -> 4", "outcome": "valid_114.02_118.31_rep3_gateway_503"},
+    {"revision": "v4", "iteration": 4, "topology": "4x H100 (TP4)", "delta": "MTP-2 + FA4 native FP8 KV on SM90", "outcome": "scored_157.86_tps_gdn_prefill_bound"},
+    {"revision": "v5", "iteration": 5, "topology": "4x2x H100 / 3x2x H100", "delta": "gdn_prefill_backend=triton + language_model_only=true", "outcome": "provider_replica_submit_failed_0usd"},
+    {"revision": "v6", "iteration": 5, "topology": "plumbing", "delta": "data_parallel_size engine_args plumbing and tp*dp validation", "outcome": "plumbing_revision"},
+    {"revision": "v7", "iteration": 5, "topology": "8x H100 (DP4xTP2)", "delta": "data_parallel_size=4, tensor_parallel_size=2", "outcome": "apiserver0_handshake_failed_0usd"},
+    {"revision": "v8", "iteration": 5, "topology": "2x4x H100", "delta": "revert to TP4/DP1 for 2-replica horizontal test", "outcome": "provider_replica_submit_failed_0usd"},
+    {"revision": "v9", "iteration": 5, "topology": "1x4x H100 (TP4, DP1)", "delta": "single-replica TP4 + FP8 + FP8 KV + FA4 + gdn_prefill_backend=triton + language_model_only=true + MTP-3", "outcome": "scored_599.71_min_622.32_mean_tps"}
+  ],
+  "hardware_best": {
+    "gpus": 4,
+    "gpu_type": "H100",
+    "replicas": 1
+  },
+  "context_window": 65536,
+  "thinking": true,
+  "cold_prefix": true,
+  "primary_metric": "aggregate_output_tps_c16_min",
+  "acceptance_reference": 500.0,
+  "budget_usd": 100.0,
+  "recorded_spend_usd": 97.43,
+  "best_measured_tps_c16_min": 599.71,
+  "best_measured_tps_c16_mean": 622.32,
+  "best_c16_reps_tps": [599.71, 649.36, 617.90],
+  "iterations": [
+    {
+      "iteration": 1,
+      "version": "v1",
+      "hardware": "1x H100",
+      "summary": "Baseline: BF16, enforce_eager=true, max_num_seqs=1, 64K + Thinking + cold-prefix",
+      "measured_tps_c16_min": 6.09,
+      "c16_reps_tps": [22.37, 6.09, 6.59],
+      "c1_tps": 19.29,
+      "c4_tps": 21.79,
+      "quality_dev": {"passed": 19, "total": 20},
+      "decision": "inconclusive",
+      "spend_usd": 11.6
+    },
+    {
+      "iteration": 2,
+      "version": "v2",
+      "hardware": "1x H100",
+      "summary": "FP8 weights + FP8 KV + CUDA Graphs + max_num_seqs=64 (1x H100 64K KV capacity capped at 5.34x concurrency)",
+      "measured_tps_c16_min": 43.33,
+      "quality_dev": {"passed": 20, "total": 20},
+      "decision": "inconclusive",
+      "spend_usd": 5.46
+    },
+    {
+      "iteration": 3,
+      "version": "v3",
+      "hardware": "4x H100 (TP4)",
+      "summary": "TP4 + FP8 + FP8 KV (valid C16 reps 114.02 / 118.31 TPS; rep 3 wiped to 0.00 by 10s gateway resolve HTTP 503)",
+      "measured_tps_c16_min": 0.0,
+      "c16_reps_tps": [114.02, 118.31, 0.0],
+      "c1_tps": 53.07,
+      "c4_tps": 86.28,
+      "quality_dev": {"passed": 20, "total": 20},
+      "decision": "reject",
+      "spend_usd": 39.33
+    },
+    {
+      "iteration": 4,
+      "version": "v4",
+      "hardware": "4x H100 (TP4)",
+      "summary": "TP4 + FP8 + FP8 KV + FA4 + MTP-2 (mean acceptance length 2.86, 92.9% acceptance; still FlashInfer GDN prefill-bound)",
+      "measured_tps_c16_min": 157.86,
+      "quality_dev": {"passed": 20, "total": 20},
+      "decision": "reject",
+      "spend_usd": 31.19
+    },
+    {
+      "iteration": 5,
+      "version": "v5",
+      "hardware": "4x H100 (TP4)",
+      "summary": "TP4 + FP8 + FP8 KV + FA4 + MTP-3 (mean acceptance 3.68-3.72) + gdn_prefill_backend=triton (36-38K tok/s prefill) + language_model_only=true",
+      "measured_tps_c16_min": 599.71,
+      "measured_tps_c16_mean": 622.32,
+      "c16_reps_tps": [599.71, 649.36, 617.9],
+      "c1_tps": 127.84,
+      "c4_tps": 311.48,
+      "prompt_tokens_p50": 49284.5,
+      "prompt_tokens_p95": 60547.6,
+      "completion_tokens_p50": 881.5,
+      "completion_tokens_p95": 1221.05,
+      "quality_dev": {"passed": 20, "total": 20},
+      "decision": "reject",
+      "audit_note": "All 3 C16 reps (48/48) passed primary_gate >= 500 TPS with 100% accuracy and 20/20 quality_dev; formal audit marked reject due to 2 gateway HTTP 503s in C1/C4 and multi-variable iteration diff.",
+      "spend_usd": 9.84
+    }
+  ]
+}
