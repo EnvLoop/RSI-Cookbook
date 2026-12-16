@@ -19,9 +19,6 @@ your project's platform rsi-agent. Both use the same public `el` CLI.
 - [Harbor Codex rollout](examples/harbor-codex-rollout/README.md) publishes an
   external-model Profile, enables EnvHub ProxyHub, submits a Bench Job, verifies
   evaluation Artifacts and automatic trajectories, and exports per-call records.
-- [Finance decision preparation](examples/finance-decision-prepare/README.md):
-  upload a Recipe, run a CPU Sandbox Job, and download a ready training Dataset
-  with held-out validation, test, and calibration data.
 - [SFT data processing](examples/sft-data-process/README.md) shows how to filter
   synthetic JSONL, run a CPU Sandbox Job, and verify the published Dataset.
 - [PCB-Bench image-text SFT](examples/pcb-vlm-sft/README.md):
@@ -36,5 +33,3 @@ your project's platform rsi-agent. Both use the same public `el` CLI.
   on desktop actions and compares next-action accuracy on held-out tasks.
 - [Xuanji data Swift LoRA](examples/xuanji-data/README.md) runs five epochs on
   long text tool trajectories and measures the completion-only training loss.
-
-Recipe source lives in [`envloop_cookbook/recipes/`](envloop_cookbook/recipes/).
