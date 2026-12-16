@@ -198,3 +198,20 @@ def test_stage_solve_verify_oracle_loop_without_harbor(slug: str, tmp_path: Path
     assert result["reward"] == 1
     assert Path(result["reward_path"]).is_file()
     assert Path(result["report_path"]).is_file()
+
+
+def test_rsi_cookbook_project_skill_layout_and_frontmatter() -> None:
+    canonical = REPO_ROOT / ".agents/skills/rsi-cookbook/SKILL.md"
+    claude_link = REPO_ROOT / ".claude/skills/rsi-cookbook/SKILL.md"
+    scaffold = REPO_ROOT / ".agents/skills/rsi-cookbook/references/task-scaffold.md"
+
+    assert canonical.is_file()
+    assert claude_link.is_file()
+    assert claude_link.resolve() == canonical.resolve()
+    assert scaffold.is_file()
+
+    text = canonical.read_text(encoding="utf-8")
+    assert text.startswith("---\n")
+    frontmatter = text.split("---\n", 2)[1]
+    assert "name: rsi-cookbook" in frontmatter
+    assert "description:" in frontmatter

@@ -11,6 +11,7 @@ Harbor-formatted Recursive Self-Improvement (RSI) tasks, reusable workflow utili
   - `tests/`: Isolated Harbor verifier (`Dockerfile`, `test.sh`, `verify.py`) writing `/logs/verifier/reward.json` and `/logs/verifier/reward-report.json`.
 - [`rsi_cookbook/`](rsi_cookbook): Shared Python library providing `el` CLI Job orchestration, `ENVLOOP_*` credential resolution, and GPU release confirmation (`rsi_cookbook.cli`), local non-Harbor task runner CLI (`rsi_cookbook.runner`), `envloop.dataset/v1` declaration and synthetic fixture builders (`rsi_cookbook.datasets`), Qwen multimodal tool-chat replay rendering (`rsi_cookbook.qwen_tool_chat`), ProxyHub trajectory-to-record conversion (`rsi_cookbook.trajectories`), and Harbor verifier output helpers (`rsi_cookbook.verifier`).
 - [`tutorials/`](tutorials/README.md): Minimal quickstart tutorials using `envloop.Client.remote()`.
+- [`.agents/skills/rsi-cookbook/`](.agents/skills/rsi-cookbook/SKILL.md) (linked from `.claude/skills/rsi-cookbook`): Project skill guiding `rsi-agent` (Claude Code, Codex, Antigravity CLI) through non-Harbor staging/verification, `ENVLOOP_*` credential hygiene, and Harbor RSI task authoring.
 
 ## Getting Started
 
