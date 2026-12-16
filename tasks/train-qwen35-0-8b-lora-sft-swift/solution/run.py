@@ -42,16 +42,35 @@ def configuration(path):
     return assets, model
 
 
+def resolve_envloop_env(env_name, cli_home, base_env=None):
+    env = dict(os.environ if base_env is None else base_env)
+    fields = ('BASE_URL', 'API_KEY', 'WORKSPACE_ID', 'PROJECT_ID')
+    if env_name != 'active':
+        prefix = f'ENVLOOP_{env_name.upper()}_'
+        scoped = {field: env.get(prefix + field, '') for field in fields}
+        present = [field for field, value in scoped.items() if value]
+        if len(present) == len(fields):
+            for field, value in scoped.items():
+                env['ENVLOOP_' + field] = value
+        elif present:
+            missing = [prefix + field for field in fields if not scoped[field]]
+            raise ValueError(f'Missing {", ".join(missing)}')
+        else:
+            for field in fields:
+                if not env.get('ENVLOOP_' + field):
+                    raise ValueError(f'Missing {prefix}{field} (or generic ENVLOOP_{field})')
+    else:
+        for field in fields:
+            if not env.get('ENVLOOP_' + field):
+                raise ValueError(f'Missing ENVLOOP_{field}')
+    env['ENVLOOP_HOME'] = str(cli_home)
+    return env
+
+
 class Workflow:
     def __init__(self, args, cli_home, assets, model):
         self.args, self.assets, self.model = args, assets, model
-        self.env = os.environ.copy()
-        for field in ('BASE_URL', 'API_KEY', 'WORKSPACE_ID', 'PROJECT_ID'):
-            name = f'ENVLOOP_{args.env.upper()}_{field}'
-            if not self.env.get(name):
-                raise ValueError(f'Missing {name}')
-            self.env['ENVLOOP_' + field] = self.env[name]
-        self.env['ENVLOOP_HOME'] = str(cli_home)
+        self.env = resolve_envloop_env(args.env, cli_home)
         self.owner = {name: self.env['ENVLOOP_' + name.upper()] for name in ('workspace_id', 'project_id')}
         self.run_id = uuid4().hex
         self.report = {'run_id': self.run_id, 'assets': assets, 'model': model, 'environment': args.env}
@@ -232,7 +251,7 @@ class Workflow:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--env', choices=('local', 'staging'), default='local')
+    parser.add_argument('--env', choices=('active', 'local', 'staging', 'prod'), default='local')
     parser.add_argument('--config', type=Path)
     parser.add_argument('--output', type=Path, default=Path('outputs/swift-sft'))
     parser.add_argument('--cli', default=os.environ.get('EL', 'el'))

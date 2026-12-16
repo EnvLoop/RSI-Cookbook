@@ -11,7 +11,7 @@ This repository (**RSI-Cookbook**) maintains Harbor-formatted RSI tasks, reusabl
 
 1. Repository responsibilities are split across three top-level directories plus root [`dataset.toml`](dataset.toml):
    - `tasks/`: End-to-end RSI tasks in standard Harbor Task format, indexed by [`dataset.toml`](dataset.toml) (`schema = "envloop.dataset/v1"`, `type = "environment"`, `format = "harbor"`, `splits.test.path = "tasks"`).
-   - `rsi_cookbook/`: Shared generic Python library modules (`cli.py`, `datasets.py`, `qwen_tool_chat.py`, `trajectories.py`, `verifier.py`) reused across workflows. Python packages and modules under `rsi_cookbook/` and `tutorials/` must use lowercase letters, digits, and underscores only (`str.isidentifier()`).
+   - `rsi_cookbook/`: Shared generic Python library modules (`cli.py`, `datasets.py`, `qwen_tool_chat.py`, `runner.py`, `trajectories.py`, `verifier.py`) reused across workflows and exposing the local `rsi-cookbook` CLI (`list`, `stage`, `verify`). Python packages and modules under `rsi_cookbook/` and `tutorials/` must use lowercase letters, digits, and underscores only (`str.isidentifier()`).
    - `tutorials/`: Introductory Python SDK and CLI quickstarts.
 2. Each Harbor task directory under `tasks/` uses lowercase ASCII hyphen `kebab-case` (`tasks/<type>-<model>-[purpose]-<method>-<engine>/`), matching `[task].name = "envloop/<slug>"` in `task.toml` and aligning semantically with the [envloop-recipe Recipe naming convention](https://github.com/EnvLoop/envloop-recipe#recipe-命名):
    - `<type>` matches the primary EnvLoop Job type (`train`, `inference`, `bench`, or `sandbox`); combined training-and-inference tasks use `train` as the primary prefix and list engines in execution order (such as `swift-vllm`).

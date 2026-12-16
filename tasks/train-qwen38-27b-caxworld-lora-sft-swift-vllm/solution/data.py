@@ -6,8 +6,6 @@ import tarfile
 from collections import defaultdict
 from pathlib import Path, PurePosixPath
 
-from PIL import Image
-
 SOURCE_URI = 'envloop://datasets/zlz/caxworld-sft-v4-demo@v1'
 SOURCE_PIN = 'ae5a6037b59878cc58ae646b0d18b3fed41995ca7404d16367d01928bdbc255f'
 SOURCE_SHA = '604ec0c3f4d58413efe2d00b905875daba22546a4a85d41053a9281fc989f84c'
@@ -101,6 +99,7 @@ def project(row, images, split):
     if not observations:
         return None
     image = images[observations[-1]]
+    from PIL import Image
     with Image.open(io.BytesIO(image)) as screenshot:
         screenshot = screenshot.convert('RGB')
         screenshot.thumbnail((768, 768), Image.Resampling.LANCZOS)

@@ -26,9 +26,12 @@ commit containing the synthetic records.
 Use a project-scoped API key. Local is the default: set `ENVLOOP_LOCAL_BASE_URL`,
 `ENVLOOP_LOCAL_API_KEY`, `ENVLOOP_LOCAL_WORKSPACE_ID`, and
 `ENVLOOP_LOCAL_PROJECT_ID`, with the public API base URL including `/api`.
-For staging, explicitly pass `--env staging` and use the same names with
-`STAGING`. Start the selected services separately; the example uses the
-configured environment and does not start services or add billing credit.
+For staging or prod, explicitly pass `--env staging` or `--env prod` with the matching
+prefix, or pass `--env active` (or omit `ENVLOOP_<ENV>_*`) to reuse generic
+`ENVLOOP_BASE_URL`, `ENVLOOP_API_KEY`, `ENVLOOP_WORKSPACE_ID`, and `ENVLOOP_PROJECT_ID`
+directly (for example inside an `rsi-agent` workspace). Start the selected services
+separately; the example uses the configured environment and does not start services or
+add billing credit.
 
 Check access and pinned asset readiness before submitting a Job.
 

@@ -1,0 +1,200 @@
+"""Unit tests for local non-Harbor runner CLI, test.sh paths, and ENVLOOP_* credential fallback."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from typing import Any
+
+import pytest
+
+from rsi_cookbook.cli import resolve_envloop_env
+from rsi_cookbook.runner import discover_tasks, main as runner_main, stage_task, verify_task
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+ALL_TASK_SLUGS = [
+    "bench-codex-rollout-harbor",
+    "sandbox-sft-data-process",
+    "train-qwen35-0-8b-lora-sft-swift",
+    "train-qwen38-27b-caxworld-lora-sft-swift-vllm",
+    "train-qwen4-35b-a3b-lora-sft-swift-vllm",
+]
+
+
+def _load_module(path: Path, name: str) -> Any:
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    original_path = list(sys.path)
+    sys.path.insert(0, str(path.parent))
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.path[:] = original_path
+    return module
+
+
+def test_resolve_envloop_env_prefers_scoped_and_falls_back_atomically(tmp_path: Path) -> None:
+    generic = {
+        "ENVLOOP_BASE_URL": "https://staging.example.test/api",
+        "ENVLOOP_API_KEY": "generic-key",
+        "ENVLOOP_WORKSPACE_ID": "ws-generic",
+        "ENVLOOP_PROJECT_ID": "proj-generic",
+    }
+    scoped_prod = {
+        "ENVLOOP_PROD_BASE_URL": "https://api.envloop.ai",
+        "ENVLOOP_PROD_API_KEY": "prod-key",
+        "ENVLOOP_PROD_WORKSPACE_ID": "ws-prod",
+        "ENVLOOP_PROD_PROJECT_ID": "proj-prod",
+    }
+
+    # Complete scoped set wins over generic variables.
+    resolved_scoped = resolve_envloop_env(
+        "prod",
+        base_env={**generic, **scoped_prod},
+        cli_home=tmp_path,
+        require_prod_origin=True,
+    )
+    assert resolved_scoped["ENVLOOP_BASE_URL"] == "https://api.envloop.ai"
+    assert resolved_scoped["ENVLOOP_API_KEY"] == "prod-key"
+    assert resolved_scoped["ENVLOOP_WORKSPACE_ID"] == "ws-prod"
+    assert resolved_scoped["ENVLOOP_PROJECT_ID"] == "proj-prod"
+    assert resolved_scoped["ENVLOOP_HOME"] == str(tmp_path)
+
+    # Absent scoped set falls back cleanly to generic ENVLOOP_* (rsi-agent layout).
+    resolved_fallback = resolve_envloop_env("staging", base_env=generic, cli_home=tmp_path)
+    assert resolved_fallback["ENVLOOP_BASE_URL"] == "https://staging.example.test/api"
+    assert resolved_fallback["ENVLOOP_API_KEY"] == "generic-key"
+
+    # Active mode reads generic ENVLOOP_* directly without enforcing prod origin.
+    resolved_active = resolve_envloop_env("active", base_env=generic, require_prod_origin=True)
+    assert resolved_active["ENVLOOP_BASE_URL"] == "https://staging.example.test/api"
+
+    # Partial scoped set is refused so credentials are never mixed across environments.
+    partial = {**generic, "ENVLOOP_PROD_BASE_URL": "https://api.envloop.ai"}
+    with pytest.raises(ValueError, match="ENVLOOP_PROD_API_KEY"):
+        resolve_envloop_env("prod", base_env=partial)
+
+    # Prod origin check still rejects non-prod URL when env_name == "prod".
+    with pytest.raises(ValueError, match="production API origin"):
+        resolve_envloop_env("prod", base_env=generic, require_prod_origin=True)
+
+
+def test_task_live_scripts_support_envloop_fallback_and_active(tmp_path: Path) -> None:
+    generic = {
+        "ENVLOOP_BASE_URL": "https://staging.example.test/api",
+        "ENVLOOP_API_KEY": "generic-key",
+        "ENVLOOP_WORKSPACE_ID": "ws-1",
+        "ENVLOOP_PROJECT_ID": "proj-1",
+    }
+    swift_run = _load_module(
+        REPO_ROOT / "tasks/train-qwen35-0-8b-lora-sft-swift/solution/run.py",
+        "test_swift_run",
+    )
+    caxworld_run = _load_module(
+        REPO_ROOT / "tasks/train-qwen38-27b-caxworld-lora-sft-swift-vllm/solution/run.py",
+        "test_caxworld_run",
+    )
+
+    resolved_swift = swift_run.resolve_envloop_env("local", tmp_path, base_env=generic)
+    assert resolved_swift["ENVLOOP_API_KEY"] == "generic-key"
+    assert resolved_swift["ENVLOOP_HOME"] == str(tmp_path)
+
+    resolved_cax_active = caxworld_run.resolve_envloop_env("active", tmp_path, base_env=generic)
+    assert resolved_cax_active["ENVLOOP_BASE_URL"] == "https://staging.example.test/api"
+
+    with pytest.raises(ValueError, match="production API origin"):
+        caxworld_run.resolve_envloop_env("prod", tmp_path, base_env=generic)
+
+    with pytest.raises(ValueError, match="ENVLOOP_LOCAL_API_KEY"):
+        swift_run.resolve_envloop_env(
+            "local",
+            tmp_path,
+            base_env={**generic, "ENVLOOP_LOCAL_BASE_URL": "http://127.0.0.1:5173/api"},
+        )
+
+
+def test_runner_list_discovers_all_tasks(capsys: pytest.CaptureFixture[str]) -> None:
+    tasks = discover_tasks(REPO_ROOT)
+    assert [t.slug for t in tasks] == ALL_TASK_SLUGS
+
+    rc = runner_main(["list", "--root", str(REPO_ROOT), "--json"])
+    assert rc == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["dataset"] == "envloop/rsi-cookbook"
+    assert [item["slug"] for item in payload["tasks"]] == ALL_TASK_SLUGS
+
+
+def test_runner_stage_modes_and_guards(tmp_path: Path) -> None:
+    cookbook_dir = tmp_path / "cookbook"
+    receipt = stage_task(REPO_ROOT, "envloop/bench-codex-rollout-harbor", cookbook_dir, blind=False)
+    assert receipt["slug"] == "bench-codex-rollout-harbor"
+    assert (cookbook_dir / "instruction.md").is_file()
+    assert (cookbook_dir / "environment/settings.example.toml").is_file()
+    assert (cookbook_dir / "solution/solve.sh").is_file()
+    assert (cookbook_dir / "README.md").is_file()
+    assert not (cookbook_dir / "tests").exists()
+    assert (cookbook_dir / "stage.json").is_file()
+
+    # Re-staging without --force fails on non-empty directory.
+    with pytest.raises(FileExistsError):
+        stage_task(REPO_ROOT, "bench-codex-rollout-harbor", cookbook_dir)
+
+    # Blind mode with --force removes README.md and solution/.
+    blind_receipt = stage_task(REPO_ROOT, "bench-codex-rollout-harbor", cookbook_dir, blind=True, force=True)
+    assert blind_receipt["blind"] is True
+    assert blind_receipt["solution_dir"] is None
+    assert not (cookbook_dir / "solution").exists()
+    assert not (cookbook_dir / "README.md").exists()
+    assert (cookbook_dir / "environment/settings.example.toml").is_file()
+
+    # Destination overlapping source task directory is rejected.
+    with pytest.raises(ValueError, match="overlap"):
+        stage_task(REPO_ROOT, "bench-codex-rollout-harbor", REPO_ROOT / "tasks/bench-codex-rollout-harbor", force=True)
+
+
+def test_runner_verify_fails_on_empty_output(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    stage_dir = tmp_path / "empty-stage"
+    stage_task(REPO_ROOT, "bench-codex-rollout-harbor", stage_dir, blind=True)
+
+    rc = runner_main(["verify", "bench-codex-rollout-harbor", "--root", str(REPO_ROOT), "--stage-dir", str(stage_dir), "--json"])
+    assert rc == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["passed"] is False
+    assert result["reward"] == 0
+    assert result["errors"]
+
+
+@pytest.mark.parametrize("slug", ALL_TASK_SLUGS)
+def test_stage_solve_verify_oracle_loop_without_harbor(slug: str, tmp_path: Path) -> None:
+    stage_dir = tmp_path / slug
+    receipt = stage_task(REPO_ROOT, slug, stage_dir, blind=False)
+    solve_sh = Path(receipt["solution_dir"]) / "solve.sh"
+    assert solve_sh.is_file()
+
+    env = os.environ.copy()
+    env.update(receipt["env"])
+    completed = subprocess.run(
+        ["bash", str(solve_sh)],
+        cwd=str(stage_dir),
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 0, f"solve.sh failed for {slug}: {completed.stderr}"
+
+    result = verify_task(
+        REPO_ROOT,
+        slug,
+        output_dir=Path(receipt["output_dir"]),
+        log_dir=Path(receipt["verifier_log_dir"]),
+    )
+    assert result["passed"] is True, f"verify failed for {slug}: {result}"
+    assert result["reward"] == 1
+    assert Path(result["reward_path"]).is_file()
+    assert Path(result["report_path"]).is_file()
