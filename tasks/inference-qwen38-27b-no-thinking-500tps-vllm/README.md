@@ -14,7 +14,7 @@
 | **Iter 4** | *(负向对照)* 在 Iter 3 基础上叠加 `torch.compile mode 3` + 精简 12 档 CUDA Graphs + `--gdn-prefill-backend triton` + 关闭 prefix caching | 1×H100 | **475.70** *(三轮 475.70 / 307.63 / 458.44)* | — | 14/20 | \$2.75 |
 | **Iter 5** | 回到 Iter 3 稳定配置 + 开启原生 **MTP-1**（`speculative_config = {method: "mtp", num_speculative_tokens: 1}`）+ `HF_XET_HIGH_PERFORMANCE=1` | 1×H100 | **684.88** *(三轮 684.88 / 630.19 / 341.07)* | **85.94** | **14/20** | **\$2.38** |
 
-> 对比长上下文与思考模式场景：如果业务要求 **真 64K 长上下文 + `enable_thinking = true` + 严格冷前缀零缓存**，单卡 1×H100 会受限于 64K KV Cache 并发上限与冷 prefill 耗时，请参考配套任务 [`tasks/inference-qwen38-27b-64k-thinking-500tps-vllm/README.md`](../inference-qwen38-27b-64k-thinking-500tps-vllm/README.md)（单副本 4×H100 实测 `599.71–649.36 TPS`）。
+> 对比长上下文与思考模式场景：如果业务要求 **真 64K 长上下文 + `enable_thinking = true` + 严格冷前缀零缓存**，单卡 1×H100 会受限于 64K KV Cache 并发上限与冷 prefill 耗时，请参考配套任务 `envloop/inference-qwen38-27b-64k-thinking-500tps-vllm`（单副本 4×H100 实测 `599.71–649.36 TPS`）。
 
 ## 2. 最优配置（1×H100，684.88 TPS）
 
@@ -96,4 +96,4 @@ jq -er '.inference | select(.service_status == "DELETED" and .replicas.active ==
 
 - [5 轮 RSI 性能消融与复盘报告](solution/rsi_loop/reports/performance.md)
 - [结构化 5 轮实验汇总 JSON](solution/rsi_loop/results/summary.json)
-- [配套任务：Qwen3.8-27B 64K 长上下文 + Thinking + 冷前缀 500 TPS 优化](../inference-qwen38-27b-64k-thinking-500tps-vllm/README.md)
+- 配套任务：`envloop/inference-qwen38-27b-64k-thinking-500tps-vllm`（64K 长上下文 + Thinking + 冷前缀 500 TPS 优化）

@@ -14,7 +14,7 @@
 | **Iter 4** | 叠加 **MTP-2**（`num_speculative_tokens=2`，平均接受长度 2.86 / 接受率 92.9%）+ **FlashAttention-4** 原生 FP8 KV（SM90 自动升级） | 4×H100 | **157.86** | — *(prefill ~43s 仍是主导瓶颈)* | 20/20 (100%) | \$31.19 |
 | **Iter 5** | **MTP-3**（`num_speculative_tokens=3`，平均接受长度 **3.68–3.72** / 接受率 **~90%**）+ **`--gdn-prefill-backend triton`**（64K 冷 prefill 从 ~12K 暴涨 3× 至 **36–38K tok/s**！）+ `--language-model-only` + `max_num_batched_tokens=65536` | 4×H100 | **599.71** | **`599.71 / 649.36 / 617.90`** *(均值 **622.32**)* | **20/20 (100%)** | **\$9.84** |
 
-> 对比无思考 / 短上下文场景：如果业务不需要 64K 长上下文与 Thinking，仅用 **1×H100** 即可达到 **684.88 TPS**，详见配套任务 [`tasks/inference-qwen38-27b-no-thinking-500tps-vllm/README.md`](../inference-qwen38-27b-no-thinking-500tps-vllm/README.md)。
+> 对比无思考 / 短上下文场景：如果业务不需要 64K 长上下文与 Thinking，仅用 **1×H100** 即可达到 **684.88 TPS**，详见配套任务 `envloop/inference-qwen38-27b-no-thinking-500tps-vllm`。
 
 ## 2. 为什么单副本 4×H100 能突破 600+ TPS（三项核心协同）
 
@@ -90,4 +90,4 @@ jq -er '.inference | select(.service_status == "DELETED" and .replicas.active ==
 
 - [5 轮 RSI 性能消融与深度复盘报告](solution/rsi_loop/reports/performance.md)
 - [结构化 5 轮实验汇总 JSON](solution/rsi_loop/results/summary.json)
-- [配套任务：Qwen3.8-27B No-Thinking 1×H100 500 TPS 优化](../inference-qwen38-27b-no-thinking-500tps-vllm/README.md)
+- 配套任务：`envloop/inference-qwen38-27b-no-thinking-500tps-vllm`（No-Thinking 1×H100 500 TPS 优化）
