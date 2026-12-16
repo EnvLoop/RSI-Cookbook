@@ -217,3 +217,5 @@ def test_rsi_cookbook_project_skill_layout_and_frontmatter() -> None:
     frontmatter = text.split("---\n", 2)[1]
     assert "name: rsi-cookbook" in frontmatter
     assert "description:" in frontmatter
+    assert "Iron Law: Open-Source Information Security" in text
+    assert "AK" in text and "ENVLOOP_API_KEY" in text
