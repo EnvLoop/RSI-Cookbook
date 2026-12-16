@@ -105,7 +105,7 @@ class Workflow:
         raw = (EXAMPLE / 'records.jsonl').read_bytes()
         commit = subprocess.check_output(['git', '-C', str(EXAMPLE), 'rev-parse', 'HEAD'], text=True).strip()
         committed = subprocess.check_output([
-            'git', '-C', str(EXAMPLE), 'show', f'{commit}:envloop_cookbook/train_qwen35_0_8b_lora_sft_swift/records.jsonl',
+            'git', '-C', str(EXAMPLE), 'show', f'{commit}:rsi_cookbook/train_qwen35_0_8b_lora_sft_swift/records.jsonl',
         ])
         if committed != raw:
             raise ValueError('Dataset bytes must match the Git commit')
@@ -117,7 +117,7 @@ class Workflow:
             'dataset': {'name': 'envloop/cookbook-swift-sft', 'version': self.run_id,
                         'type': 'record', 'format': 'openai'},
             'splits': {'train': {'path': relative}},
-            'source': {'provider': 'github', 'repository': 'https://github.com/EnvLoop/envloop-cookbook',
+            'source': {'provider': 'github', 'repository': 'https://github.com/EnvLoop/RSI-Cookbook',
                        'commit': commit},
             'publication': {'private': True},
         })

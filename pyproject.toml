@@ -1,7 +1,7 @@
 [project]
-name = "envloop-cookbook"
+name = "rsi-cookbook"
 version = "0.1.0"
-description = "Practical examples and tutorials for EnvLoop workflows"
+description = "Practical examples and tutorials for RSI workflows with EnvLoop"
 readme = "README.md"
 authors = [
     { name = "dengwx2026", email = "dengwx2026@gmail.com" }
