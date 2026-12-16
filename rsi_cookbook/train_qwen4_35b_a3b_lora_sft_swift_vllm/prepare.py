@@ -59,7 +59,7 @@ def main() -> None:
         'splits': {'train': {'path': 'records.jsonl'}},
         'publication': {'private': True},
         'source': {'provider': 'github',
-                   'repository': 'https://github.com/EnvLoop/envloop-cookbook',
+                   'repository': 'https://github.com/EnvLoop/RSI-Cookbook',
                    'commit': commit},
     })
     settings = {'temperature': 0, 'max_tokens': 64,

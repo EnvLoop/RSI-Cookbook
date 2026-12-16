@@ -13,10 +13,10 @@ Set `COOKBOOK` to the absolute path to this checkout. From a source checkout of
 ```bash
 out=$(mktemp -d)
 uv run --locked python -m envloop_recipe.recipes.data_process \
-  --input "$COOKBOOK/envloop_cookbook/sandbox_sft_data_process/records.jsonl" \
-  --config "$COOKBOOK/envloop_cookbook/sandbox_sft_data_process/pipeline.json" \
+  --input "$COOKBOOK/rsi_cookbook/sandbox_sft_data_process/records.jsonl" \
+  --config "$COOKBOOK/rsi_cookbook/sandbox_sft_data_process/pipeline.json" \
   --workers 2 --shard-bytes 256 --output-dir "$out/processed"
-python3 "$COOKBOOK/envloop_cookbook/sandbox_sft_data_process/example.py" verify \
+python3 "$COOKBOOK/rsi_cookbook/sandbox_sft_data_process/example.py" verify \
   --summary "$out/processed/summary.json" --records "$out/processed/records.jsonl"
 ```
 
@@ -50,7 +50,7 @@ from the cookbook checkout's current Git commit.
 
 ```bash
 out="outputs/sft-data-process-$VERSION"
-python3 envloop_cookbook/sandbox_sft_data_process/example.py prepare --output "$out" \
+python3 rsi_cookbook/sandbox_sft_data_process/example.py prepare --output "$out" \
   --namespace "$NAMESPACE" --version "$VERSION" --runner "$RUNNER" \
   --recipe "$RECIPE" --recipe-commit "$RECIPE_COMMIT"
 el dataset create --file "$out/dataset.json" --directory "$out/input" \
@@ -104,7 +104,7 @@ uses that Trial credential and the Inference Job's relative API address.
 
 ```bash
 out="outputs/sft-judge-$VERSION"
-python3 envloop_cookbook/sandbox_sft_data_process/judge.py --output "$out" \
+python3 rsi_cookbook/sandbox_sft_data_process/judge.py --output "$out" \
   --namespace "$NAMESPACE" --version "$VERSION" --runner "$RUNNER" \
   --recipe "$RECIPE" --recipe-commit "$RECIPE_COMMIT" \
   --inference-recipe "$INFERENCE_RECIPE"
@@ -130,7 +130,7 @@ number, `relevant`, binary `score`, and model explanation for every judged
 turn in the completed scan. Verify that the data, summary, and audit agree.
 
 ```bash
-python3 envloop_cookbook/sandbox_sft_data_process/example.py verify \
+python3 rsi_cookbook/sandbox_sft_data_process/example.py verify \
   --summary "$out/artifacts/summary.json" --records "$out/clean/records.jsonl" \
   --judgments "$out/artifacts/judgments.jsonl"
 ```

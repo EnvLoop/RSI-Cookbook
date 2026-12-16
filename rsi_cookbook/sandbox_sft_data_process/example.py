@@ -42,7 +42,7 @@ def prepare(output: Path, namespace: str, version: str, runner: str, recipe: str
         "dataset": {"namespace": namespace, "name": "sft-demo-raw", "version": version, "type": "record"},
         "format": "jsonl", "config": "default", "splits": {"train": path},
         "files": [{"path": path, "size": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}],
-        "source": {"repository": "https://github.com/EnvLoop/envloop-cookbook", "commit": commit},
+        "source": {"repository": "https://github.com/EnvLoop/RSI-Cookbook", "commit": commit},
     })
     write_json(output / "request.json", {
         "request_id": f"sft-data-process-{version}",

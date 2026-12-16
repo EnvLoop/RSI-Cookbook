@@ -181,7 +181,7 @@ def dataset_manifest(records, relative, source_commit, name):
         'dataset': {'namespace': 'cookbook', 'name': name, 'version': checksum[:24], 'type': 'record'},
         'config': 'default', 'splits': {'train': relative.as_posix()}, 'format': 'jsonl',
         'files': [{'path': relative.as_posix(), 'size': records.stat().st_size, 'sha256': checksum}],
-        'source': {'repository': 'https://github.com/EnvLoop/envloop-cookbook', 'commit': source_commit},
+        'source': {'repository': 'https://github.com/EnvLoop/RSI-Cookbook', 'commit': source_commit},
     }
 
 

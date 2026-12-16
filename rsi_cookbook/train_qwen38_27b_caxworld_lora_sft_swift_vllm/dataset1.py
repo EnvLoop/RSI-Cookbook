@@ -269,7 +269,7 @@ def package_r2_snapshot(root, image_manifest, output):
     stats = verify_contents(root)
     output.mkdir()
     revision = subprocess.check_output(['git', '-C', str(Path(__file__).parent), 'rev-parse', 'HEAD'], text=True).strip()
-    source = {'repository': 'https://github.com/EnvLoop/envloop-cookbook', 'commit': revision}
+    source = {'repository': 'https://github.com/EnvLoop/RSI-Cookbook', 'commit': revision}
     for name, splits in (('caxworld-v4-dataset1', SPLITS), ('caxworld-v4-dataset1-images', ('part1', 'part2'))):
         folder = output / name
         files = []
