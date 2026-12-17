@@ -215,6 +215,25 @@ def test_stage_solve_verify_oracle_loop_without_harbor(slug: str, tmp_path: Path
     assert Path(result["report_path"]).is_file()
 
 
+def test_qwen4_synthetic_preparation_without_git(tmp_path: Path) -> None:
+    task_dir = REPO_ROOT / "tasks" / "train-qwen4-35b-a3b-lora-sft-swift-vllm"
+    output_dir = tmp_path / "prepared"
+    completed = subprocess.run(
+        [sys.executable, str(task_dir / "solution" / "prepare.py"), "--output", str(output_dir)],
+        env={**os.environ, "PATH": str(tmp_path / "no-executables")},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    declaration = json.loads((output_dir / "dataset.json").read_text())
+    assert "source" not in declaration
+    assert declaration["publication"]["private"] is True
+    records = (output_dir / "dataset" / "records.jsonl").read_text().splitlines()
+    assert len(records) == 8
+    assert all(json.loads(record)["images"] for record in records)
+
+
 def test_qwen4_128k_task_stage_and_verify_positive_and_negative(tmp_path: Path) -> None:
     slug = "inference-qwen4-35b-a3b-128k-thinking-1000tps-vllm"
     task_dir = REPO_ROOT / "tasks" / slug

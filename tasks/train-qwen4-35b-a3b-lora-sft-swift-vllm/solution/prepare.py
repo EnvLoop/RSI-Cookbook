@@ -4,7 +4,6 @@ import argparse
 import base64
 import json
 import struct
-import subprocess
 import zlib
 from pathlib import Path
 from uuid import uuid4
@@ -46,12 +45,6 @@ def main() -> None:
         return
     if args.output is None:
         parser.error('--output is required unless --plan is set')
-    example = Path(__file__).resolve().parent
-    git_probe = subprocess.run(
-        ['git', '-C', str(example), 'rev-parse', 'HEAD'],
-        capture_output=True, text=True, check=False,
-    )
-    commit = git_probe.stdout.strip() if git_probe.returncode == 0 and git_probe.stdout.strip() else '0' * 40
     args.output.mkdir(parents=True, exist_ok=False)
     payload = args.output / 'dataset'
     payload.mkdir()
@@ -73,9 +66,6 @@ def main() -> None:
                     'type': 'record', 'format': 'jsonl'},
         'splits': {'train': {'path': 'records.jsonl'}},
         'publication': {'private': True},
-        'source': {'provider': 'github',
-                   'repository': 'https://github.com/EnvLoop/RSI-Cookbook',
-                   'commit': commit},
     })
     print(args.output)
 
