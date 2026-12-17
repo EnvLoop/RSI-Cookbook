@@ -258,6 +258,7 @@ def main() -> None:
     _write_atomic(args.verifier_log_dir / 'reward-report.json', {
         'task': 'envloop/train-qwen4-35b-a3b-lora-sft-swift-vllm', 'reward': reward, 'errors': errors, **evidence})
     _write_atomic(args.verifier_log_dir / 'reward.json', {'reward': reward})
+    _write_atomic(args.verifier_log_dir / 'reward.txt', reward)
 
 
 if __name__ == '__main__':

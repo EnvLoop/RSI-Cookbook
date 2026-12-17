@@ -36,16 +36,17 @@ Live execution requires explicit GPU/paid authorization. Use the injected projec
 ENVLOOP_* identity through the public CLI/SDK. Do not manage provider resources.
 
 Supply the Oracle workflow through `RSI_WORKFLOW_CONFIG` (a trusted mounted file)
-or `RSI_WORKFLOW_JSON` (inline JSON), exclusively. For a platform Harbor run use
-a Runner revision supporting `agent_env` and `verifier_env`. Set the agent map's
-`RSI_WORKFLOW_JSON` and the verifier map's independent
-`RSI_VERIFIER_WORKFLOW_JSON` to the authorized workflow. Each map must explicitly
-include the complete public project identity: `ENVLOOP_BASE_URL`,
-`ENVLOOP_API_KEY`, `ENVLOOP_WORKSPACE_ID`, and `ENVLOOP_PROJECT_ID`. Mark both maps
-as Profile `secret_params`. The Runner does not inherit ambient platform
-credentials. Set `RSI_VERIFIER_ALLOW_INFERENCE=1` only in the verifier map after
+or `RSI_WORKFLOW_JSON` (inline JSON), exclusively. Use Harbor's standard
+`task.toml` environment declarations: `[environment.env]` for the solver,
+`[solution.env]` for the reference Oracle, and `[verifier.env]` for independent
+`RSI_VERIFIER_WORKFLOW_JSON`. Keep the authorized workflow free of credentials.
+The execution platform must supply a project-scoped, short-lived Trial identity
+through its supported credential mechanism. A Task declaration alone does not
+grant API access; confirm this capability before live submission. Never put a
+long-lived project Key in task sources, Dataset files or Profile environment maps.
+Set `RSI_VERIFIER_ALLOW_INFERENCE=1` only for the independent verifier after
 inference authorization. Use Docker with separate verification; keep credentials
-out of task sources, Dataset files, output and command arguments.
+out of output and command arguments.
 
 ## Deliverables
 
