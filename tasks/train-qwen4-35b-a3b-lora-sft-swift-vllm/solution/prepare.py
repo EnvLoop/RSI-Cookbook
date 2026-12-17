@@ -4,7 +4,6 @@ import argparse
 import base64
 import json
 import struct
-import subprocess
 import zlib
 from pathlib import Path
 from uuid import uuid4
@@ -46,12 +45,6 @@ def main() -> None:
         return
     if args.output is None:
         parser.error('--output is required unless --plan is set')
-    example = Path(__file__).resolve().parent
-    git_probe = subprocess.run(
-        ['git', '-C', str(example), 'rev-parse', 'HEAD'],
-        capture_output=True, text=True, check=False,
-    )
-    commit = git_probe.stdout.strip() if git_probe.returncode == 0 and git_probe.stdout.strip() else '0' * 40
     args.output.mkdir(parents=True, exist_ok=False)
     payload = args.output / 'dataset'
     payload.mkdir()
@@ -73,20 +66,6 @@ def main() -> None:
                     'type': 'record', 'format': 'jsonl'},
         'splits': {'train': {'path': 'records.jsonl'}},
         'publication': {'private': True},
-        'source': {'provider': 'github',
-                   'repository': 'https://github.com/EnvLoop/RSI-Cookbook',
-                   'commit': commit},
-    })
-    settings = {'temperature': 0, 'max_tokens': 64,
-                'chat_template_kwargs': {'enable_thinking': False}}
-    write_json(args.output / 'image-chat.json', {
-        **settings, 'messages': [{'role': 'user', 'content': [
-            {'type': 'text', 'text': question},
-            {'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,' + image}},
-        ]}],
-    })
-    write_json(args.output / 'text-chat.json', {
-        **settings, 'messages': [{'role': 'user', 'content': 'What is 17 + 25? Answer only the number.'}],
     })
     print(args.output)
 

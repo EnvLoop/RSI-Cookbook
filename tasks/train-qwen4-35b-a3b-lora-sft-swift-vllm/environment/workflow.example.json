@@ -1,0 +1,32 @@
+{
+  "run_id": "RUN_REVISION",
+  "runner": "envloop/bash@RUNNER_FULL_COMMIT",
+  "train": {
+    "recipe": "envloop/train-qwen4-35b-a3b-lora-sft-swift@TRAIN_RECIPE_INDEX_SHA256",
+    "inputs": {
+      "train_dataset": {
+        "uri": "envloop://datasets/YOUR_ORG/YOUR_DATASET@DATASET_VERSION",
+        "manifest_sha256": "DATASET_MANIFEST_SHA256",
+        "config": "default",
+        "split": "train"
+      }
+    },
+    "params": {
+      "max_steps": 100,
+      "max_length": 512,
+      "timeout_seconds": 7200,
+      "max_retries": 0
+    },
+    "outputs": {"model": "YOUR_ORG/YOUR_CHECKPOINT"},
+    "budget": {"max_cost_usd": 20}
+  },
+  "inference": {
+    "recipe": "envloop/inference-qwen4-35b-a3b-vllm@INFERENCE_RECIPE_INDEX_SHA256",
+    "params": {
+      "max_model_len": 4096,
+      "max_num_batched_tokens": 4096,
+      "tensor_parallel_size": 1
+    },
+    "budget": {"max_cost_usd": 10}
+  }
+}

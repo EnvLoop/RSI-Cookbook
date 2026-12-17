@@ -6,7 +6,7 @@ artifacts = [
 [task]
 name = "envloop/train-qwen4-35b-a3b-lora-sft-swift-vllm"
 version = "0.1.0"
-description = "Prepare synthetic multimodal image-text data, run Qwen4-35B-A3B Swift LoRA SFT, download the Checkpoint, and serve base-model text and image inference via vLLM."
+description = "Train Qwen4-35B-A3B multimodal LoRA on an externally configured Dataset, verify a significant loss decrease from public Job metrics, and serve the last training Checkpoint with vLLM. Offline preparation receives no success reward."
 authors = [
   { name = "EnvLoop" },
 ]
@@ -26,12 +26,34 @@ gpus = 0
 build_timeout_sec = 300.0
 network_mode = "public"
 
+[environment.env]
+RSI_WORKFLOW_JSON = "${RSI_WORKFLOW_JSON:-}"
+ENVLOOP_BASE_URL = "${ENVLOOP_BASE_URL:-}"
+ENVLOOP_API_KEY = "${ENVLOOP_API_KEY:-}"
+ENVLOOP_WORKSPACE_ID = "${ENVLOOP_WORKSPACE_ID:-}"
+ENVLOOP_PROJECT_ID = "${ENVLOOP_PROJECT_ID:-}"
+
 [agent]
 timeout_sec = 7200.0
 
+[solution.env]
+RSI_WORKFLOW_JSON = "${RSI_WORKFLOW_JSON:-}"
+ENVLOOP_BASE_URL = "${ENVLOOP_BASE_URL:-}"
+ENVLOOP_API_KEY = "${ENVLOOP_API_KEY:-}"
+ENVLOOP_WORKSPACE_ID = "${ENVLOOP_WORKSPACE_ID:-}"
+ENVLOOP_PROJECT_ID = "${ENVLOOP_PROJECT_ID:-}"
+
 [verifier]
-timeout_sec = 180.0
+timeout_sec = 360.0
 environment_mode = "separate"
+
+[verifier.env]
+RSI_VERIFIER_WORKFLOW_JSON = "${RSI_VERIFIER_WORKFLOW_JSON:-}"
+RSI_VERIFIER_ALLOW_INFERENCE = "${RSI_VERIFIER_ALLOW_INFERENCE:-0}"
+ENVLOOP_BASE_URL = "${ENVLOOP_BASE_URL:-}"
+ENVLOOP_API_KEY = "${ENVLOOP_API_KEY:-}"
+ENVLOOP_WORKSPACE_ID = "${ENVLOOP_WORKSPACE_ID:-}"
+ENVLOOP_PROJECT_ID = "${ENVLOOP_PROJECT_ID:-}"
 
 [rsi_loop]
 schema_version = "rsi-loop.task/v1"

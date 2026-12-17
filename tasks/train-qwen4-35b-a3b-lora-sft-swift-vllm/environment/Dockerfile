@@ -4,5 +4,8 @@ ENV RSI_TASK_NAME="envloop/train-qwen4-35b-a3b-lora-sft-swift-vllm" \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 WORKDIR /workspace
+RUN python -m pip install --no-cache-dir \
+    'envloop-cli[asset]==2.43.0' \
+    'rsi-cookbook @ https://github.com/EnvLoop/RSI-Cookbook/archive/0ae2fb7c6bdca451c37de9f43c1baef3a9418401.tar.gz'
 RUN mkdir -p /workspace/environment /output
-COPY train.job.json inference.job.json /workspace/environment/
+COPY train.job.json inference.job.json workflow.example.json /workspace/environment/
