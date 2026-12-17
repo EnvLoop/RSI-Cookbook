@@ -102,7 +102,7 @@ def main() -> None:
                     "model": MODEL_ID,
                     "revision": MODEL_REVISION,
                     "base_recipe": BASE_RECIPE,
-                    "hardware_envelope": {"max_gpus": 4, "allowed_gpu_types": ["H100", "H200"], "max_replicas": 1},
+                    "hardware_envelope": {"max_gpus": 4, "allowed_gpu_types": ["H100"], "max_replicas": 1},
                     "context_window": 131072,
                     "thinking": True,
                     "cold_prefix": True,

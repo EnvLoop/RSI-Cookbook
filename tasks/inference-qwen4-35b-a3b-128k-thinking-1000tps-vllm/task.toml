@@ -1,0 +1,63 @@
+schema_version = "1.4"
+artifacts = [
+  { source = "/output", destination = "qwen4-35b-a3b-128k-thinking-1000tps" },
+]
+
+[task]
+name = "envloop/inference-qwen4-35b-a3b-128k-thinking-1000tps-vllm"
+version = "0.1.0"
+description = "Optimize Qwen4-35B-A3B vLLM serving on H100 (80 GB) under 128K context, explicit thinking, and strict cold-prefix anti-cache rules to maximize throughput per GPU dollar while meeting C16 >= 1000 TPS, latency SLO, stability, and quality gates."
+authors = [
+  { name = "EnvLoop" },
+]
+keywords = ["rsi", "inference", "vllm", "qwen4-35b-a3b", "moe", "128k", "long-context", "thinking", "cold-prefix", "slo"]
+
+[metadata]
+difficulty = "hard"
+taxonomy = ["code/shell/command-exec"]
+rsi_domain = "ai-model"
+
+[environment]
+os = "linux"
+cpus = 2
+memory_mb = 4096
+storage_mb = 20480
+gpus = 0
+build_timeout_sec = 300.0
+network_mode = "public"
+
+[agent]
+timeout_sec = 10800.0
+
+[verifier]
+timeout_sec = 180.0
+environment_mode = "separate"
+
+[rsi_loop]
+schema_version = "rsi-loop.task/v1"
+job_types = ["inference", "bench"]
+runner = "envloop/bash"
+recipes = [
+  "envloop/inference-qwen4-35b-a3b-vllm",
+]
+spec_templates = [
+  "environment/inference.job.json",
+  "environment/bench.job.json",
+  "environment/protocol.json",
+]
+
+[rsi_loop.compute]
+cpus = 16
+memory_mb = 196608
+storage_mb = 262144
+gpus = 4
+gpu_types = ["H100"]
+
+[rsi_loop.budget]
+deadline_sec = 10800
+max_cost_usd = 60.0
+gpu_budget_usd = 50.0
+agent_token_budget_usd = 10.0
+max_iter_cost_usd = 12.0
+per_iter_timeout_sec = 1500
+idle_stop_sec = 300

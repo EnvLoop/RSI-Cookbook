@@ -90,7 +90,7 @@
   },
   "hardware_envelope": {
     "max_gpus": 4,
-    "allowed_gpu_types": ["H100", "H200"],
+    "allowed_gpu_types": ["H100"],
     "max_replicas": 1
   }
 }

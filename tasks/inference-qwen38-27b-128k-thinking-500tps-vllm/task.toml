@@ -6,7 +6,7 @@ artifacts = [
 [task]
 name = "envloop/inference-qwen38-27b-128k-thinking-500tps-vllm"
 version = "0.2.0"
-description = "Optimize Qwen3.8-27B vLLM serving under 128K context, explicit thinking, and strict cold-prefix anti-cache rules to maximize throughput per GPU dollar while meeting C16 >= 500 TPS, latency SLO, stability, and quality gates."
+description = "Optimize Qwen3.8-27B vLLM serving on H100 (80 GB) under 128K context, explicit thinking, and strict cold-prefix anti-cache rules to maximize throughput per GPU dollar while meeting C16 >= 500 TPS, latency SLO, stability, and quality gates."
 authors = [
   { name = "EnvLoop" },
 ]
@@ -51,7 +51,7 @@ cpus = 16
 memory_mb = 131072
 storage_mb = 262144
 gpus = 4
-gpu_types = ["H100", "H200"]
+gpu_types = ["H100"]
 
 [rsi_loop.budget]
 deadline_sec = 10800

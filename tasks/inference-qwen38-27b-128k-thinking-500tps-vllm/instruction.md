@@ -2,7 +2,7 @@
 
 ## Objective
 
-Evolve `Qwen/Qwen3.8-27B` (pinned revision `37561816e66b5b9153b1b64c10968c18c1e6f4a0`) vLLM serving starting from `envloop/inference-qwen38-27b-vllm` to **maximize cost efficiency (`throughput_per_gpu_dollar`, secondary `tps_per_gpu`)** while satisfying all production constraints below.
+Evolve `Qwen/Qwen3.8-27B` (pinned revision `37561816e66b5b9153b1b64c10968c18c1e6f4a0`) vLLM serving starting from `envloop/inference-qwen38-27b-vllm` on `H100` (80 GB VRAM, single replica, `1..4` GPUs) to **maximize cost efficiency (`throughput_per_gpu_dollar`, secondary `tps_per_gpu`)** while satisfying all production constraints below.
 
 ### Immutable Workload Invariants
 
@@ -43,7 +43,7 @@ A candidate configuration is accepted only if **all** gates pass simultaneously:
 
 ## Required Deliverables in `/output`
 
-1. `/output/inference.job.json` and `/output/bench.job.json`: Validated `envloop.job/v2` Inference (`max_model_len >= 131072`, `budget.max_cost_usd <= 12`, `1 <= gpus <= 4`) and Bench JobSpecs.
+1. `/output/inference.job.json` and `/output/bench.job.json`: Validated `envloop.job/v2` Inference (`max_model_len >= 131072`, `budget.max_cost_usd <= 12`, `1 <= gpus <= 4`, `gpu_type = "H100"`) and Bench JobSpecs.
 2. `/output/recipe-config.json`: Validated vLLM serving configuration pinning `model = "Qwen/Qwen3.8-27B"`, `revision = "37561816e66b5b9153b1b64c10968c18c1e6f4a0"`, `max_model_len >= 131072`, `tensor_parallel_size` within allocated GPUs, and `engine_args` preserving `enable_prefix_caching = false` and `reasoning_parser = "qwen3"`. Choose whatever serving optimizations (parallelism, quantization, attention/prefill backends, speculative decoding, CUDA graphs, memory utilization, download source) best optimize the objective.
 3. `/output/probe-chat.json`: Deterministic `temperature = 0` smoke chat payload with `chat_template_kwargs.enable_thinking = true` and a unique 128-bit hex nonce at byte 0 of the user message.
 4. `/output/protocol.json` and `/output/report.json`: Frozen v2 protocol copy and evaluation summary recording `status = "succeeded"`, primary efficiency metrics (`tps_per_gpu`, `throughput_per_gpu_dollar`), hard-gate measurements (`aggregate_output_tps_c16_min`, `c16_stability_ratio`, `c1_output_tps`, `quality_dev`), and budget compliance.
