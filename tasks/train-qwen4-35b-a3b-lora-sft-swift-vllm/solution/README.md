@@ -102,7 +102,31 @@ base_url 若为相对路径，按当前公共 ENVLOOP_BASE_URL 解析并保留�
 service.json 不含凭据；正常交付时保留服务供调用方后续评测，Job budget 继续生效。
 READY 只证明服务就绪，不是质量评测通过。
 
-## 4. 清理与离线校验
+## 4. 独立验收与清理
+
+训练 loss 由独立 verifier 通过 `el job metrics "$TRAIN_JOB" --json` 读取平台公共
+`/v1/jobs/{job_id}/metrics` 接口的 `loss.per_step`，不读取候选程序生成的 loss 文件。
+按真实 step 排序，分别取最早 3 个与最后 3 个不同 step 的 loss 中位数，要求
+`(初期中位数 - 末期中位数) / 初期中位数 >= 10%`，且绝对下降至少 0.01。
+至少需要 6 个不同 step，两个窗口不重叠；重复观察不增加样本数。缺失、截断、
+非有限值、冲突的同 step 指标、不同训练流混合、其他 Trial 或超过最终 Checkpoint
+step 的指标均失败。示例 max_steps=100；实际需结合 Recipe 的日志间隔配置足够训练步数。
+
+调用方通过 Harbor verifier 的 env 注入 `RSI_VERIFIER_WORKFLOW_JSON`（本次授权的
+workflow JSON），或挂载可信文件并指定 `RSI_VERIFIER_WORKFLOW_CONFIG`，二选一；同时
+注入同项目 `ENVLOOP_*` 身份。文件路径必须在候选 `/workspace` 和输出目录之外。
+默认门槛固定在 tests/loss_policy.json；如需外部配置，由调用方另行挂载可信
+`RSI_VERIFIER_LOSS_POLICY`，不能从候选输出取值。
+
+验收还会独立读取 Train Job、冻结后的 spec 和完整 Checkpoint 列表，核对外部指定的
+Dataset、训练参数、Runner/Recipe、run/request ID 及最后 Checkpoint；再核对推理 Job
+的冻结输入和实时 READY 状态。经授权设置 `RSI_VERIFIER_ALLOW_INFERENCE=1` 后，发送一次
+32×32 合成图片加文字的请求（最多 32 个输出 token），要求服务模型返回非空内容，
+随后复查仍为 READY。不进行数据集质量评测或涨分评测。
+
+以上条件全部满足才给 reward=1。reward-report.json 保留平台 Job ID、Checkpoint、
+loss 窗口与中位数、绝对/相对下降值及多模态请求成功标记；不记录凭据或模型原始回复。
+缺少可信配置、平台读取失败、loss 不下降或推理失败都给 reward=0。
 
 启动失败立即清理；正常交付后由调用方在使用结束时执行：
 
@@ -116,6 +140,7 @@ el job get "$INFERENCE_JOB" --json > "$OUT/inference-final.json"
 
 solution/solve.sh 默认只生成八条合成图片训练记录和请求模板，报告 prepared。
 已获付费授权时可设置 RSI_WORKFLOW_CONFIG 指向外部配置，由同一入口执行 run.py，
-将真实输出写入 output/live。tests/verify.py 独立校验准备文件或真实交接回执的一致性，
-不调用模型、不进行质量 gate；文件校验本身不代替平台执行证据。
+将真实输出写入 output/live。prepared 只表示准备完成，业务 reward=0；独立 verifier
+只在平台训练、loss 下降、最后 Checkpoint 和推理功能全部通过时给 reward=1。
+验收失败也需由调用方停止已保留的服务并确认释放。
 真实数据无需生成此 fixture。configure.py --plan 可查看请求生成流程。

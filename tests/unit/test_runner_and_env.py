@@ -5,15 +5,15 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 from typing import Any
 
 import pytest
-
 from rsi_cookbook.cli import resolve_envloop_env
-from rsi_cookbook.runner import discover_tasks, main as runner_main, stage_task, verify_task
+from rsi_cookbook.runner import discover_tasks, stage_task, verify_task
+from rsi_cookbook.runner import main as runner_main
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ALL_TASK_SLUGS = [
@@ -202,8 +202,15 @@ def test_stage_solve_verify_oracle_loop_without_harbor(slug: str, tmp_path: Path
         output_dir=Path(receipt["output_dir"]),
         log_dir=Path(receipt["verifier_log_dir"]),
     )
-    assert result["passed"] is True, f"verify failed for {slug}: {result}"
-    assert result["reward"] == 1
+    if slug == "train-qwen4-35b-a3b-lora-sft-swift-vllm":
+        assert result["passed"] is False
+        assert result["reward"] == 0
+        report = json.loads(Path(result["report_path"]).read_text())
+        assert report["status"] == "prepared"
+        assert "Prepared files" in report["errors"][0]
+    else:
+        assert result["passed"] is True, f"verify failed for {slug}: {result}"
+        assert result["reward"] == 1
     assert Path(result["reward_path"]).is_file()
     assert Path(result["report_path"]).is_file()
 

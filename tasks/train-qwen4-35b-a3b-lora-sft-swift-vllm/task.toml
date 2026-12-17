@@ -6,7 +6,7 @@ artifacts = [
 [task]
 name = "envloop/train-qwen4-35b-a3b-lora-sft-swift-vllm"
 version = "0.1.0"
-description = "Train Qwen4-35B-A3B multimodal LoRA on an externally configured Dataset and serve the last training Checkpoint with vLLM. Includes a synthetic offline Oracle."
+description = "Train Qwen4-35B-A3B multimodal LoRA on an externally configured Dataset, verify a significant loss decrease from public Job metrics, and serve the last training Checkpoint with vLLM. Offline preparation receives no success reward."
 authors = [
   { name = "EnvLoop" },
 ]
@@ -30,7 +30,7 @@ network_mode = "public"
 timeout_sec = 7200.0
 
 [verifier]
-timeout_sec = 180.0
+timeout_sec = 360.0
 environment_mode = "separate"
 
 [rsi_loop]

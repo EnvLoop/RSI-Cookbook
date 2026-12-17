@@ -15,10 +15,6 @@ spec = importlib.util.spec_from_file_location('qwen4_configure', TASK / 'solutio
 assert spec is not None and spec.loader is not None
 configure = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(configure)
-verify_spec = importlib.util.spec_from_file_location('qwen4_verify', TASK / 'tests/verify.py')
-assert verify_spec is not None and verify_spec.loader is not None
-verifier = importlib.util.module_from_spec(verify_spec)
-verify_spec.loader.exec_module(verifier)
 sys.path.insert(0, str(TASK / 'solution'))
 try:
     run_spec = importlib.util.spec_from_file_location('qwen4_run', TASK / 'solution/run.py')
@@ -203,11 +199,6 @@ def test_live_orchestration_hands_off_last_checkpoint_without_evaluation(workflo
     report = json.loads((tmp_path / 'report.json').read_text())
     assert report['status'] == 'ready' and 'score' not in report
     assert json.loads((tmp_path / 'service.json').read_text()) == service
-    assert verifier.evaluate(tmp_path) == (1, [])
-    receipt = json.loads((tmp_path / 'inference-request.json').read_text())
-    receipt['spec']['inputs']['checkpoint'] = configure.last_checkpoint([checkpoint(9)], 'job_synthetic')
-    (tmp_path / 'inference-request.json').write_text(json.dumps(receipt))
-    assert verifier.evaluate(tmp_path)[0] == 0
 
 
 @pytest.mark.parametrize('failure', ['train', 'startup', 'wrong_binding', 'lost_reply'])
