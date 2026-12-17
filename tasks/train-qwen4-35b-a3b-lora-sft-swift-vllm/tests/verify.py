@@ -15,12 +15,17 @@ def _write_atomic(path: Path, payload: object) -> None:
 
 
 def evaluate(output_dir: Path) -> tuple[int, list[str]]:
+    live = output_dir / 'live' if (output_dir / 'live/report.json').is_file() else output_dir
+    try:
+        report = json.loads((live / 'report.json').read_text())
+        if report.get('mode') == 'live':
+            return verify_handoff(live, report)
+    except (OSError, ValueError, AttributeError):
+        pass
     errors: list[str] = []
     required_paths = (
         output_dir / "dataset.json",
         output_dir / "dataset/records.jsonl",
-        output_dir / "image-chat.json",
-        output_dir / "text-chat.json",
         output_dir / "train.job.json",
         output_dir / "inference.job.json",
         output_dir / "report.json",
@@ -34,8 +39,6 @@ def evaluate(output_dir: Path) -> tuple[int, list[str]]:
     try:
         dataset = json.loads((output_dir / "dataset.json").read_text(encoding="utf-8"))
         records = [json.loads(line) for line in (output_dir / "dataset/records.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
-        image_chat = json.loads((output_dir / "image-chat.json").read_text(encoding="utf-8"))
-        text_chat = json.loads((output_dir / "text-chat.json").read_text(encoding="utf-8"))
         train_job = json.loads((output_dir / "train.job.json").read_text(encoding="utf-8"))
         infer_job = json.loads((output_dir / "inference.job.json").read_text(encoding="utf-8"))
         report = json.loads((output_dir / "report.json").read_text(encoding="utf-8"))
@@ -55,19 +58,61 @@ def evaluate(output_dir: Path) -> tuple[int, list[str]]:
             if not raw_png.startswith(b"\x89PNG\r\n\x1a\n"):
                 errors.append("Decoded record image is not a valid PNG")
 
-    for name, chat in (("image-chat.json", image_chat), ("text-chat.json", text_chat)):
-        if not isinstance(chat, dict) or chat.get("temperature") != 0:
-            errors.append(f"{name} must set temperature=0")
-
     for name, job, expected_type in (("train.job.json", train_job, "train"), ("inference.job.json", infer_job, "inference")):
         spec = job.get("spec") if isinstance(job, dict) else None
         if not isinstance(spec, dict) or spec.get("schema") != "envloop.job/v2" or spec.get("type") != expected_type:
             errors.append(f"{name} must contain a valid envloop.job/v2 {expected_type} spec")
 
-    if not isinstance(report, dict) or report.get("status") != "succeeded":
-        errors.append("report.json must record status='succeeded'")
+    checkpoint = infer_job.get('spec', {}).get('inputs', {}).get('checkpoint', {})
+    if not checkpoint.get('uri', '').startswith('envloop://model/') or not checkpoint.get('manifest_sha256'):
+        errors.append('Inference must require the training Checkpoint URI and manifest')
+    if not isinstance(report, dict) or report.get("status") != "prepared" or report.get('mode') != 'prepared':
+        errors.append("Offline Oracle must record mode/status='prepared', not live execution success")
 
     return (1 if not errors else 0), errors
+
+
+def verify_handoff(output_dir: Path, report: dict[str, Any]) -> tuple[int, list[str]]:
+    try:
+        def read(name: str) -> Any:
+            return json.loads((output_dir / name).read_text())
+
+        train = read('train-final.json')
+        service = read('service.json')
+        inference = read('inference-ready.json')
+        checkpoint = read('checkpoint.json')
+        request = read('inference-request.json')
+        items = read('checkpoints.json')['items']
+        selected = [item for item in items if item['uri'] == checkpoint['uri']]
+        if len(selected) != 1:
+            raise ValueError('Selected Checkpoint must appear exactly once in the complete list')
+        steps = [item['details']['manifest']['metadata']['checkpoint']['step'] for item in items]
+        final = selected[0]
+        if final['details']['manifest']['metadata']['checkpoint']['step'] != max(steps):
+            raise ValueError('Service must use the last training step')
+        if any(item['details']['manifest']['producer']['job_id'] != train['job_id'] for item in items):
+            raise ValueError('Checkpoint producer does not match the Train Job')
+        valid = (
+            report['status'] == 'ready' and train['status'] in {'completed', 'succeeded'}
+            and train['training']['cleanup_confirmed'] is True
+            and report['jobs'] == {'train': train['job_id'], 'inference': service['job_id']}
+            and read('train-submit.json')['job_id'] == train['job_id']
+            and read('inference-submit.json')['job_id'] == service['job_id']
+            and service['train_job_id'] == train['job_id']
+            and inference['job_id'] == service['job_id']
+            and inference['inference']['service_status'] == 'READY'
+            and final['manifest_sha256'] == checkpoint['manifest_sha256']
+            and request['spec']['inputs']['checkpoint'] == checkpoint
+            and inference['inference']['inputs']['checkpoint'] == checkpoint == service['checkpoint']
+            and service['model'] == inference['inference']['model']
+            and service['base_url'] == inference['inference']['base_url']
+            and bool(service['model']) and bool(service['base_url'])
+        )
+        if not valid:
+            raise ValueError('Live handoff receipts do not agree on successful training, last Checkpoint and READY service')
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return 0, [str(exc)]
+    return 1, []
 
 
 def main() -> None:

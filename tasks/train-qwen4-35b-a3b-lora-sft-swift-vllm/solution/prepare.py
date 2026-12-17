@@ -77,17 +77,6 @@ def main() -> None:
                    'repository': 'https://github.com/EnvLoop/RSI-Cookbook',
                    'commit': commit},
     })
-    settings = {'temperature': 0, 'max_tokens': 64,
-                'chat_template_kwargs': {'enable_thinking': False}}
-    write_json(args.output / 'image-chat.json', {
-        **settings, 'messages': [{'role': 'user', 'content': [
-            {'type': 'text', 'text': question},
-            {'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,' + image}},
-        ]}],
-    })
-    write_json(args.output / 'text-chat.json', {
-        **settings, 'messages': [{'role': 'user', 'content': 'What is 17 + 25? Answer only the number.'}],
-    })
     print(args.output)
 
 

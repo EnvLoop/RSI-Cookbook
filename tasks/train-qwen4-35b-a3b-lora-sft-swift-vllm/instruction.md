@@ -1,25 +1,47 @@
-# Qwen4-35B-A3B Multimodal LoRA SFT & vLLM Inference
+# Qwen4-35B-A3B multimodal LoRA training to inference
 
 ## Objective
 
-Use external Dataset bindings, parameters, resources and budgets from `environment/workflow.example.json`
-with `solution/configure.py` for a reusable Qwen4 train/inference workflow. Dataset preparation,
-evaluation requests, labels and scoring belong to the caller's experiment. `solution/evaluate.py`
-collects predictions for arbitrary external chat requests without reading labels. Adapter evaluation
-requires an inference Recipe declaring `inputs.checkpoint`; pass the actual training Checkpoint and
-served adapter model alias. Resolve all generated requests through the public CLI before submission.
+This is a Harbor-formatted orchestration task. Use an externally configured EnvLoop
+Dataset to train Qwen4-35B-A3B multimodal LoRA, then start a vLLM Inference Job from
+**the last Checkpoint produced by that Train Job**. Deliver its Job ID, public
+inference base URL and served model for separate downstream evaluation.
 
-The following synthetic fixture is the offline Harbor Oracle and a minimal connectivity check:
+Dataset conversion, benchmark requests, labels, scoring and improvement Loops are
+outside this task. Harbor describes this cookbook task's layout. Training records
+use the selected Recipe's declared multimodal prompt/completion JSONL format;
+arbitrary Harbor environment tasks are not directly training records.
 
-Prepare synthetic multimodal image-text `envloop.dataset/v1` inputs and pinned `envloop.job/v2` Train and Inference specifications for `Qwen/Qwen4-35B-A3B` using the JobSpec templates in `/workspace/environment/` (`train.job.json` and `inference.job.json`). When authorized for live GPU execution, run two-step Swift LoRA SFT on `2 × H200`, verify Checkpoint download and GPU cleanup, serve base-model text and image inference on `1 × H200` with vLLM, and stop/confirm inference service release.
+## Configuration and execution
 
-## Inputs & Environment Specs
+`/workspace/environment/workflow.example.json` defines Dataset URI, manifest,
+config and split; pinned Bash Runner and Train/Inference Recipes; training
+parameters, resources, budgets and Checkpoint output identity. The Inference
+Recipe must declare `inputs.checkpoint` and support LoRA.
 
-- `/workspace/environment/train.job.json`: Two-step `2 × H200` FSDP2 image-text Swift LoRA SFT JobSpec template (`max_cost_usd = 20`).
-- `/workspace/environment/inference.job.json`: Single-replica `1 × H200` vLLM base-model Inference JobSpec template (`max_cost_usd = 10`).
+1. Resolve and submit the configured Train request through the public CLI.
+2. Wait for successful completion and `training.cleanup_confirmed=true`.
+3. Collect all Checkpoint pages for this Train Job. Select the highest training
+   step and verify its producer, ready status, durable weights and manifest.
+   Missing or ambiguous final output is a failure; do not substitute an older
+   Checkpoint or a base-model service.
+4. Bind its exact URI and manifest into `spec.inputs.checkpoint`. Resolve and
+   submit one Inference Job and wait for `inference.service_status=READY`.
+5. Save public connection details and hand off the service for downstream use.
+   Stop and confirm release on startup failure or when the caller finishes.
 
-## Required Deliverables in `/output`
+Live execution requires explicit GPU/paid authorization. Use the injected project
+ENVLOOP_* identity through the public CLI/SDK. Do not manage provider resources.
 
-1. `/output/dataset.json` and `/output/dataset/records.jsonl`: Prepared `envloop.dataset/v1` multimodal JSONL Dataset declaration and eight synthetic PNG QA records.
-2. `/output/image-chat.json` and `/output/text-chat.json`: Deterministic `temperature = 0` multimodal and text inference chat payloads (`enable_thinking = false`).
-3. `/output/train.job.json`, `/output/inference.job.json`, and `/output/report.json`: Validated JobSpec templates (or resolved live submission requests) and status summary recording `status = "succeeded"`.
+## Deliverables
+
+For a live run retain Train/Inference requests, submission and final/READY
+receipts, the complete Checkpoint list and selected URI/manifest, and service.json
+containing the Inference Job ID, public base URL and served model. Do not include
+credentials or claim a quality improvement from service readiness.
+
+Without live authorization prepare only the offline synthetic fixture in /output:
+dataset.json, dataset/records.jsonl, train.job.json, inference.job.json and
+report.json with mode=status="prepared". The separate Harbor verifier checks
+preparation files or live handoff receipt consistency; its file-based reward does
+not independently attest GPU execution or model quality.

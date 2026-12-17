@@ -1,4 +1,4 @@
-"""Offline workflow checks with synthetic assets and a public CLI test double."""
+"""External configuration and last-Checkpoint handoff with synthetic assets."""
 from __future__ import annotations
 
 import importlib.util
@@ -11,17 +11,22 @@ from pathlib import Path
 import pytest
 
 TASK = Path(__file__).resolve().parents[2] / 'tasks/train-qwen4-35b-a3b-lora-sft-swift-vllm'
-
-
-def load_helper(name):
-    spec = importlib.util.spec_from_file_location('qwen4_' + name, TASK / 'solution' / (name + '.py'))
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-configure = load_helper('configure')
-evaluate = load_helper('evaluate')
+spec = importlib.util.spec_from_file_location('qwen4_configure', TASK / 'solution/configure.py')
+assert spec is not None and spec.loader is not None
+configure = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(configure)
+verify_spec = importlib.util.spec_from_file_location('qwen4_verify', TASK / 'tests/verify.py')
+assert verify_spec is not None and verify_spec.loader is not None
+verifier = importlib.util.module_from_spec(verify_spec)
+verify_spec.loader.exec_module(verifier)
+sys.path.insert(0, str(TASK / 'solution'))
+try:
+    run_spec = importlib.util.spec_from_file_location('qwen4_run', TASK / 'solution/run.py')
+    assert run_spec is not None and run_spec.loader is not None
+    run = importlib.util.module_from_spec(run_spec)
+    run_spec.loader.exec_module(run)
+finally:
+    sys.path.pop(0)
 
 
 @pytest.fixture
@@ -39,47 +44,72 @@ def workflow():
     return config
 
 
-def test_external_datasets_parameters_and_resources_are_rendered(workflow):
-    development = {**workflow['train']['inputs']['train_dataset'], 'split': 'custom_dev'}
-    workflow['train']['inputs']['eval_dataset'] = development
+def checkpoint(step):
+    return {
+        'uri': f'envloop://model/example/adapter@v1/checkpoint-{step}',
+        'manifest_sha256': 'b' * 64, 'status': 'ready',
+        'details': {'job_id': 'job_synthetic', 'native_ready': True, 'durable': True,
+                    'weights_available': True, 'manifest': {
+                        'producer': {'job_id': 'job_synthetic', 'trial_id': 'trial_synthetic'},
+                        'metadata': {'checkpoint': {'step': step}}}},
+    }
+
+
+def test_external_dataset_and_training_parameters(workflow):
+    workflow['train']['inputs']['eval_dataset'] = {
+        **workflow['train']['inputs']['train_dataset'], 'split': 'custom_dev'}
     workflow['train']['params'] = {'max_steps': 12, 'max_length': 8192}
     workflow['train']['resources'] = {'cpus': 40}
-    workflow['inference']['params']['max_model_len'] = 8192
     requests = configure.render_requests(workflow, TASK / 'environment')
+    assert set(requests) == {'train-request.json'}
     train = requests['train-request.json']['spec']
-    inference = requests['inference-request.json']['spec']
     assert train['inputs'] == workflow['train']['inputs']
     assert train['params']['max_steps'] == 12 and train['params']['max_length'] == 8192
     assert train['params']['max_retries'] == 0
     assert train['resources']['cpus'] == 40 and train['resources']['gpus'] == 2
     assert train['outputs'] == {'model': 'example/adapter', 'revision': 'synthetic-run-1'}
-    assert train['runner'] == inference['runner'] == workflow['runner']
-    assert inference['params']['max_model_len'] == 8192
-    assert 'inputs' not in inference
     second = deepcopy(workflow)
     second['train']['inputs']['train_dataset']['uri'] = 'envloop://datasets/example/other@v2'
     assert configure.render_requests(second, TASK / 'environment')['train-request.json']['spec']['inputs'] != train['inputs']
 
 
-def test_adapter_uses_actual_checkpoint_and_a_separate_request(workflow):
-    checkpoint = 'envloop://checkpoints/example/adapter@v1'
-    workflow['inference']['params']['max_lora_rank'] = 32
-    requests = configure.render_requests(workflow, TASK / 'environment', checkpoint)
-    adapter = requests['adapter-request.json']
-    baseline = requests['inference-request.json']
-    assert adapter['spec']['inputs'] == {'checkpoint': {'uri': checkpoint}}
-    assert adapter['spec']['params']['max_lora_rank'] == 32
-    assert adapter['request_id'] != baseline['request_id']
-    assert 'inputs' not in baseline['spec']
+def test_last_checkpoint_is_selected_by_numeric_step_and_pinned(workflow):
+    selected = configure.last_checkpoint([checkpoint(9), checkpoint(120), checkpoint(20)], 'job_synthetic')
+    requests = configure.render_requests(workflow, TASK / 'environment', selected)
+    inference = requests['inference-request.json']['spec']
+    assert inference['inputs'] == {'checkpoint': {'uri': checkpoint(120)['uri'], 'manifest_sha256': 'b' * 64}}
+    assert set(requests) == {'train-request.json', 'inference-request.json'}
+    workflow['train']['params']['lora_rank'] = 32
+    workflow['inference']['params'].pop('max_lora_rank', None)
+    assert configure.render_requests(workflow, TASK / 'environment', selected)['inference-request.json']['spec']['params']['max_lora_rank'] == 32
+
+
+@pytest.mark.parametrize('change', ['foreign', 'missing_step', 'unready', 'duplicate', 'empty', 'digest'])
+def test_invalid_last_checkpoint_never_falls_back(change):
+    items = [checkpoint(9), checkpoint(120)]
+    last = items[-1]
+    if change == 'foreign':
+        last['details']['manifest']['producer']['job_id'] = 'job_other'
+    elif change == 'missing_step':
+        del last['details']['manifest']['metadata']['checkpoint']['step']
+    elif change == 'unready':
+        last['details']['native_ready'] = False
+    elif change == 'duplicate':
+        items.append(deepcopy(last))
+    elif change == 'digest':
+        last['manifest_sha256'] = 'bad'
+    else:
+        items = []
+    with pytest.raises(ValueError):
+        configure.last_checkpoint(items, 'job_synthetic')
 
 
 def test_explicit_null_removes_inherited_job_budgets(workflow):
     workflow['train']['budget'] = None
     workflow['inference']['budget'] = None
-    requests = configure.render_requests(workflow, TASK / 'environment',
-                                         'envloop://checkpoints/example/adapter@v1')
-    assert len(requests) == 3
-    assert all('budget' not in request['spec'] and 'budget' not in request for request in requests.values())
+    selected = configure.last_checkpoint([checkpoint(120)], 'job_synthetic')
+    requests = configure.render_requests(workflow, TASK / 'environment', selected)
+    assert all('budget' not in request['spec'] for request in requests.values())
 
 
 @pytest.mark.parametrize('change', ['missing_dataset', 'bad_digest', 'empty_split', 'typo', 'negative_budget', 'nan_budget'])
@@ -98,172 +128,98 @@ def test_invalid_external_configuration_is_rejected(workflow, change):
         configure.render_requests(workflow, TASK / 'environment')
 
 
-def test_configure_cli_does_not_overwrite_existing_requests(workflow, tmp_path):
+def test_configure_cli_checks_pagination_and_does_not_overwrite(workflow, tmp_path):
     settings = tmp_path / 'workflow.json'
     settings.write_text(json.dumps(workflow))
     output = tmp_path / 'requests'
-    command = [sys.executable, '-I', str(TASK / 'solution/configure.py'),
-               '--config', str(settings), '--output', str(output)]
+    checkpoints = tmp_path / 'checkpoints.json'
+    checkpoints.write_text(json.dumps({'items': [checkpoint(120)], 'next_cursor': 'more'}))
+    command = [sys.executable, '-I', str(TASK / 'solution/configure.py'), '--config', str(settings),
+               '--output', str(output), '--checkpoints', str(checkpoints), '--train-job-id', 'job_synthetic']
+    result = subprocess.run(command, capture_output=True, text=True)
+    assert result.returncode != 0 and 'all Checkpoint pages' in result.stderr
+    assert not output.exists()
+    checkpoints.write_text(json.dumps({'items': [checkpoint(120)], 'next_cursor': None}))
     subprocess.run(command, check=True, capture_output=True, text=True)
-    original = (output / 'train-request.json').read_bytes()
-    workflow['train']['params']['max_steps'] = 99
-    settings.write_text(json.dumps(workflow))
-    repeated = subprocess.run(command, capture_output=True, text=True)
-    assert repeated.returncode != 0
-    assert (output / 'train-request.json').read_bytes() == original
+    original = (output / 'inference-request.json').read_bytes()
+    result = subprocess.run(command, capture_output=True, text=True)
+    assert result.returncode != 0 and (output / 'inference-request.json').read_bytes() == original
 
 
-FAKE_EL = '''#!/usr/bin/env python3
-import json, sys
-a = sys.argv[1:]
-if a[:2] == ["job", "get"]:
-    print(json.dumps({"inference": {"service_status": "READY", "model": "base-m"}}))
-elif a[:2] == ["job", "chat"]:
-    body = json.load(open(a[a.index("--spec") + 1]))
-    first = body["messages"][0]["content"][0]["text"]
-    if "FAIL" in first:
-        sys.stderr.write("boom"); sys.exit(2)
-    print(json.dumps({"model": body["model"], "usage": {"total_tokens": 3},
-                      "choices": [{"message": {"content": "B"}}]}))
-else:
-    sys.exit(9)
-'''
+class FakeRunner:
+    def __init__(self, failure=None):
+        self.failure = failure
+        self.submitted = []
+        self.released = []
+        self.requests = []
 
-BLOCKING_STDIN_EL = '''#!/usr/bin/env python3
-import json, sys
-sys.stdin.read()
-if sys.argv[1:3] == ["job", "get"]:
-    print(json.dumps({"inference": {"service_status": "READY", "model": "base-m"}}))
-else:
-    print(json.dumps({"model": "base-m", "usage": {}, "choices": [{"message": {"content": "A"}}]}))
-'''
+    def confirm_access(self):
+        return {'check': 'access_confirmed'}
 
+    def find_job(self, kind, request_id):
+        return 'job_inference' if self.failure == 'lost_reply' and kind in self.submitted else None
 
-def test_evaluate_with_fake_el_is_resumable_and_records_errors(tmp_path):
-    el = tmp_path / 'el'
-    el.write_text(FAKE_EL)
-    el.chmod(0o755)
-    reqs = [{'id': str(item_index), 'request': {'temperature': 0, 'messages': [
-        {'role': 'user', 'content': [{'type': 'text', 'text': 'FAIL' if item_index == 2 else 'q'}]}]}} for item_index in range(4)]
-    evaluate.write_jsonl(str(tmp_path / 'req.jsonl'), reqs)
-    out = tmp_path / 'p.jsonl'
-    cmd = [sys.executable, '-I', str(TASK / 'solution/evaluate.py'), '--job-id', 'job_x', '--requests', str(tmp_path / 'req.jsonl'),
-           '--out', str(out), '--el', str(el), '--concurrency', '2', '--timeout-seconds', '5']
-    record = subprocess.run(cmd, capture_output=True, text=True)
-    assert record.returncode != 0 and 'inference requests failed' in record.stderr
-    rows = {element['id']: element for element in evaluate.read_jsonl(str(out))}
-    assert len(rows) == 4 and 'error' in rows['2'] and rows['0']['text'] == 'B' and rows['0']['model'] == 'base-m'
-    meta = json.loads(Path(str(out) + '.meta.json').read_text())
-    assert meta['errors'] == 1 and meta['served_models'] == ['base-m'] and len(meta['requests_sha256']) == 64
+    def run(self, *args):
+        if args[:2] == ('job', 'resolve'):
+            return {'valid': True}
+        assert args[:2] == ('job', 'submit')
+        kind = args[3]
+        request = json.loads(Path(args[5]).read_text())
+        self.requests.append(request)
+        self.submitted.append(kind)
+        if self.failure == 'lost_reply' and kind == 'inference':
+            raise TimeoutError('synthetic lost submission reply')
+        return {'job_id': 'job_synthetic' if kind == 'train' else 'job_inference'}
 
-    repeated = subprocess.run(cmd, capture_output=True, text=True)
-    assert repeated.returncode != 0
-    assert len(evaluate.read_jsonl(str(out))) == 4
+    def wait_job(self, job_id, timeout, **options):
+        assert job_id == 'job_synthetic' and options['require_training_cleanup'] is True
+        return {'job_id': job_id, 'status': 'failed' if self.failure == 'train' else 'completed',
+                'training': {'cleanup_confirmed': True}}
 
-    out2 = tmp_path / 'a.jsonl'
-    adapter_result = subprocess.run(cmd[:-8] + ['--out', str(out2), '--el', str(el), '--model', 'my-adapter'], capture_output=True, text=True)
-    assert adapter_result.returncode != 0
-    assert {element.get('model') for element in evaluate.read_jsonl(str(out2)) if 'model' in element} == {'my-adapter'}
+    def pages(self, *args):
+        assert args == ('checkpoint', 'list', '--job-id', 'job_synthetic')
+        return iter([checkpoint(9), checkpoint(120)])
+
+    def wait_inference_ready(self, job_id, timeout):
+        if self.failure == 'startup':
+            raise TimeoutError('synthetic startup timeout')
+        binding = configure.last_checkpoint([checkpoint(120)], 'job_synthetic')
+        if self.failure == 'wrong_binding':
+            binding = configure.last_checkpoint([checkpoint(9)], 'job_synthetic')
+        return {'service_status': 'READY', 'model': 'example/adapter', 'base_url': '/v1/jobs/job_inference/inference',
+                'inputs': {'checkpoint': binding}}
+
+    def stop_and_confirm_release(self, job_id, kind):
+        self.released.append((kind, job_id))
+        return {'job_id': job_id, 'cleanup_confirmed': True}
 
 
-def test_evaluate_does_not_inherit_open_stdin(tmp_path):
-    el = tmp_path / 'el'
-    el.write_text(BLOCKING_STDIN_EL)
-    el.chmod(0o755)
-    requests = tmp_path / 'requests.jsonl'
-    evaluate.write_jsonl(str(requests), [{'id': 'one', 'request': {'messages': [{'role': 'user', 'content': 'q'}]}}])
-    output = tmp_path / 'predictions.jsonl'
-    command = [sys.executable, '-I', str(TASK / 'solution/evaluate.py'), '--job-id', 'job_one',
-               '--requests', str(requests), '--out', str(output), '--el', str(el), '--timeout-seconds', '2']
-    process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    try:
-        process.wait(timeout=5)
-        stdout, stderr = process.communicate(timeout=5)
-    finally:
-        if process.poll() is None:
-            process.kill()
-            process.communicate()
-    assert process.returncode == 0, stderr.decode()
-    assert evaluate.read_jsonl(str(output))[0]['text'] == 'A'
+def test_live_orchestration_hands_off_last_checkpoint_without_evaluation(workflow, tmp_path):
+    runner = FakeRunner()
+    service = run.execute(workflow, TASK / 'environment', tmp_path, runner, 60, 60)
+    assert runner.submitted == ['train', 'inference'] and not runner.released
+    assert service['checkpoint']['uri'].endswith('/checkpoint-120')
+    assert runner.requests[-1]['spec']['inputs'] == {'checkpoint': service['checkpoint']}
+    report = json.loads((tmp_path / 'report.json').read_text())
+    assert report['status'] == 'ready' and 'score' not in report
+    assert json.loads((tmp_path / 'service.json').read_text()) == service
+    assert verifier.evaluate(tmp_path) == (1, [])
+    receipt = json.loads((tmp_path / 'inference-request.json').read_text())
+    receipt['spec']['inputs']['checkpoint'] = configure.last_checkpoint([checkpoint(9)], 'job_synthetic')
+    (tmp_path / 'inference-request.json').write_text(json.dumps(receipt))
+    assert verifier.evaluate(tmp_path)[0] == 0
 
 
-@pytest.mark.parametrize('change', ['job', 'model', 'requests'])
-def test_evaluate_refuses_predictions_from_different_execution(tmp_path, change):
-    executable = tmp_path / 'el'
-    executable.write_text(FAKE_EL)
-    executable.chmod(0o755)
-    requests_path = tmp_path / 'requests.jsonl'
-    evaluate.write_jsonl(str(requests_path), [{'id': 'one', 'request': {
-        'messages': [{'role': 'user', 'content': [{'type': 'text', 'text': 'question'}]}]}}])
-    output = tmp_path / 'predictions.jsonl'
-    command = [sys.executable, '-I', str(TASK / 'solution/evaluate.py'), '--job-id', 'job_one',
-               '--requests', str(requests_path), '--out', str(output), '--el', str(executable)]
-    subprocess.run(command, check=True, capture_output=True, text=True)
-    original_predictions = output.read_bytes()
-    if change == 'job':
-        command[command.index('job_one')] = 'job_two'
-    elif change == 'model':
-        command.extend(['--model', 'different-adapter'])
+@pytest.mark.parametrize('failure', ['train', 'startup', 'wrong_binding', 'lost_reply'])
+def test_failed_execution_releases_only_its_owned_jobs(workflow, tmp_path, failure):
+    runner = FakeRunner(failure)
+    with pytest.raises((RuntimeError, TimeoutError)):
+        run.execute(workflow, TASK / 'environment', tmp_path, runner, 60, 60)
+    assert runner.released[-1] == ('train', 'job_synthetic')
+    if failure == 'train':
+        assert runner.submitted == ['train']
     else:
-        requests_path.write_text(requests_path.read_text().replace('question', 'changed'))
-    result = subprocess.run(command, capture_output=True, text=True)
-    assert result.returncode != 0 and 'another Job, model or request set' in result.stderr
-    assert output.read_bytes() == original_predictions
-
-
-def test_evaluate_rejects_wrong_model_and_retries_only_explicitly(tmp_path):
-    executable = tmp_path / 'el'
-    executable.write_text(FAKE_EL.replace('"model": body["model"]', '"model": "wrong-model"'))
-    executable.chmod(0o755)
-    requests_path = tmp_path / 'requests.jsonl'
-    evaluate.write_jsonl(str(requests_path), [{'id': 'one', 'request': {
-        'messages': [{'role': 'user', 'content': [{'type': 'text', 'text': 'question'}]}]}}])
-    output = tmp_path / 'predictions.jsonl'
-    command = [sys.executable, '-I', str(TASK / 'solution/evaluate.py'), '--job-id', 'job_one',
-               '--requests', str(requests_path), '--out', str(output), '--el', str(executable)]
-    result = subprocess.run(command, capture_output=True, text=True)
-    assert result.returncode != 0
-    assert 'expected model' in evaluate.read_jsonl(str(output))[0]['error']
-    executable.write_text(FAKE_EL)
-    result = subprocess.run(command, capture_output=True, text=True)
-    assert result.returncode != 0
-    subprocess.run(command + ['--retry-errors'], check=True, capture_output=True, text=True)
-    predictions = evaluate.read_jsonl(str(output))
-    assert len(predictions) == 1 and predictions[0]['model'] == 'base-m' and 'error' not in predictions[0]
-
-
-def test_evaluate_preserves_external_multimodal_requests_and_free_text(tmp_path):
-    executable = tmp_path / 'el'
-    executable.write_text(FAKE_EL.replace('"content": "B"', '"content": json.dumps(body)'))
-    executable.chmod(0o755)
-    request = {
-        'messages': [{'role': 'user', 'content': [
-            {'type': 'text', 'text': 'Describe these images in a paragraph.'},
-            {'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,QQ=='}},
-            {'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,Qg=='}},
-        ]}],
-        'temperature': 0.3, 'top_p': 0.9, 'max_tokens': 128,
-    }
-    requests_path = tmp_path / 'requests.jsonl'
-    evaluate.write_jsonl(str(requests_path), [{'id': 'external-image-pair', 'request': request}])
-    output = tmp_path / 'predictions.jsonl'
-    subprocess.run([sys.executable, '-I', str(TASK / 'solution/evaluate.py'),
-                    '--job-id', 'job_one', '--requests', str(requests_path),
-                    '--out', str(output), '--el', str(executable)], check=True, capture_output=True, text=True)
-    prediction = evaluate.read_jsonl(str(output))[0]
-    assert json.loads(prediction['text']) == {**request, 'model': 'base-m'}
-
-
-def test_evaluate_records_empty_responses_as_failures(tmp_path):
-    executable = tmp_path / 'el'
-    executable.write_text(FAKE_EL.replace('"content": "B"', '"content": ""'))
-    executable.chmod(0o755)
-    requests_path = tmp_path / 'requests.jsonl'
-    evaluate.write_jsonl(str(requests_path), [{'id': 'one', 'request': {
-        'messages': [{'role': 'user', 'content': [{'type': 'text', 'text': 'question'}]}]}}])
-    output = tmp_path / 'predictions.jsonl'
-    result = subprocess.run([sys.executable, '-I', str(TASK / 'solution/evaluate.py'),
-                             '--job-id', 'job_one', '--requests', str(requests_path),
-                             '--out', str(output), '--el', str(executable)], capture_output=True, text=True)
-    assert result.returncode != 0
-    assert 'empty or non-text content' in evaluate.read_jsonl(str(output))[0]['error']
+        assert runner.released[0] == ('inference', 'job_inference')
+    report = json.loads((tmp_path / 'report.json').read_text())
+    assert report['status'] == 'failed' and report['cleanup_errors'] == []
+    assert not (tmp_path / 'service.json').exists()
