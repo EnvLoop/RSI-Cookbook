@@ -158,10 +158,14 @@ class FakeRunner:
 
     def run(self, *args):
         if args[:2] == ('job', 'resolve'):
+            request = json.loads(Path(args[3]).read_text())
+            assert set(request) <= {'spec', 'overrides'}
+            assert request['spec']['schema'] == 'envloop.job/v2'
             return {'valid': True}
         assert args[:2] == ('job', 'submit')
         kind = args[3]
         request = json.loads(Path(args[5]).read_text())
+        assert request['request_id'] == request['spec']['name']
         self.requests.append(request)
         self.submitted.append(kind)
         if self.failure == 'lost_reply' and kind == 'inference':

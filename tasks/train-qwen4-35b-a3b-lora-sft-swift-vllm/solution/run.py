@@ -28,7 +28,9 @@ def execute(config: dict[str, Any], environment: Path, output: Path, runner: Any
         nonlocal pending
         path = output / f'{kind}-request.json'
         write_json(path, request)
-        write_json(output / f'{kind}-resolved.json', runner.run('job', 'resolve', '--spec', str(path)))
+        resolution_path = output / f'{kind}-resolution-request.json'
+        write_json(resolution_path, {name: request[name] for name in ('spec', 'overrides') if name in request})
+        write_json(output / f'{kind}-resolved.json', runner.run('job', 'resolve', '--spec', str(resolution_path)))
         if runner.find_job(kind, request['request_id']):
             raise ValueError('run_id already has a Job; use a fresh run_id and preserve the existing execution')
         pending = (kind, request['request_id'])
