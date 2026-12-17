@@ -5,6 +5,8 @@
 <h4>Open-Source Harbor v1.4 RSI Tasks and Local/Agent Runners Built on EnvLoop</h4>
 
 <p>
+  <a href="https://envloop.ai"><img src="https://img.shields.io/badge/website-envloop.ai-0ea5e9.svg" alt="EnvLoop Website"></a>
+  <a href="mailto:hello@envloop.ai"><img src="https://img.shields.io/badge/email-hello%40envloop.ai-6366f1.svg" alt="Contact EnvLoop"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue.svg" alt="License"></a>
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/python-3.12%2B-3776AB.svg" alt="Python 3.12+"></a>
   <a href="dataset.toml"><img src="https://img.shields.io/badge/Harbor-v1.4-2ea44f.svg" alt="Harbor v1.4"></a>
@@ -12,7 +14,7 @@
 
 </div>
 
-**RSI-Cookbook** is an open-source collection of Harbor v1.4 **Recursive Self-Improvement (RSI)** tasks, reusable Python utilities (`rsi_cookbook`), and SDK quickstarts on **EnvLoop**. Tasks run natively via Harbor or without Docker/Harbor using the lightweight `rsi-cookbook` CLI inside local and `rsi-agent` workspaces.
+**RSI-Cookbook** is an open-source collection of Harbor v1.4 **Recursive Self-Improvement (RSI)** tasks, reusable Python utilities (`rsi_cookbook`), and SDK quickstarts on **[EnvLoop](https://envloop.ai)**. Tasks run natively via Harbor or without Docker/Harbor using the lightweight `rsi-cookbook` CLI inside local and `rsi-agent` workspaces.
 
 > To prevent solution leakage during blind evaluation, tasks do **not** ship per-task `README.md` files; problem statements live in `instruction.md` and reference implementations/reports stay strictly inside `solution/` (withheld by `--blind`).
 
@@ -70,6 +72,11 @@ pyrefly check --min-severity=warn
 PYTHONPATH=. pytest -v tests/unit/
 git diff --check
 ```
+
+## Contact
+
+- **Website**: [https://envloop.ai](https://envloop.ai)
+- **Email**: [hello@envloop.ai](mailto:hello@envloop.ai)
 
 ## Citation & License
 
