@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 from pathlib import Path
 from typing import Any
 
@@ -102,13 +103,16 @@ def main() -> None:
         print(json.dumps({'steps': ['train external Dataset', 'select last published Checkpoint', 'serve LoRA'],
                           'handoff': 'service.json', 'evaluation': 'external', 'platform_writes': False}))
         return
-    if args.config is None or args.output is None:
-        parser.error('--execute requires --config and --output')
+    workflow_json = os.environ.get('RSI_WORKFLOW_JSON')
+    if args.config is not None and workflow_json:
+        parser.error('use either --config or RSI_WORKFLOW_JSON')
+    if (args.config is None and not workflow_json) or args.output is None:
+        parser.error('--execute requires --config or RSI_WORKFLOW_JSON, and --output')
     if any(not math.isfinite(timeout) or timeout <= 0 for timeout in (args.train_timeout, args.inference_timeout)):
         parser.error('timeouts must be finite and positive')
     from rsi_cookbook.cli import ElRunner, resolve_envloop_env
 
-    config = object_value(json.loads(args.config.read_text()), 'workflow')
+    config = object_value(json.loads(args.config.read_text() if args.config is not None else workflow_json or ''), 'workflow')
     render_requests(config, args.environment)
     args.output.mkdir(parents=True, exist_ok=False, mode=0o700)
     cli_home = args.output / '.cli-home'

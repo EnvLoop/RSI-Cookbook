@@ -35,6 +35,18 @@ Recipe must declare `inputs.checkpoint` and support LoRA.
 Live execution requires explicit GPU/paid authorization. Use the injected project
 ENVLOOP_* identity through the public CLI/SDK. Do not manage provider resources.
 
+Supply the Oracle workflow through `RSI_WORKFLOW_CONFIG` (a trusted mounted file)
+or `RSI_WORKFLOW_JSON` (inline JSON), exclusively. For a platform Harbor run use
+a Runner revision supporting `agent_env` and `verifier_env`. Set the agent map's
+`RSI_WORKFLOW_JSON` and the verifier map's independent
+`RSI_VERIFIER_WORKFLOW_JSON` to the authorized workflow. Each map must explicitly
+include the complete public project identity: `ENVLOOP_BASE_URL`,
+`ENVLOOP_API_KEY`, `ENVLOOP_WORKSPACE_ID`, and `ENVLOOP_PROJECT_ID`. Mark both maps
+as Profile `secret_params`. The Runner does not inherit ambient platform
+credentials. Set `RSI_VERIFIER_ALLOW_INFERENCE=1` only in the verifier map after
+inference authorization. Use Docker with separate verification; keep credentials
+out of task sources, Dataset files, output and command arguments.
+
 ## Deliverables
 
 For a live run retain Train/Inference requests, submission and final/READY

@@ -20,6 +20,12 @@ if [[ -n "${RSI_WORKFLOW_CONFIG:-}" ]]; then
   exit
 fi
 
+if [[ -n "${RSI_WORKFLOW_JSON:-}" ]]; then
+  python3 -B "$SCRIPT_DIR/run.py" --env active \
+    --environment "$ENV_DIR" --output "$OUTPUT_DIR/live" --execute
+  exit
+fi
+
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 

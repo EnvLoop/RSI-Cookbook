@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 from copy import deepcopy
@@ -188,6 +189,51 @@ class FakeRunner:
     def stop_and_confirm_release(self, job_id, kind):
         self.released.append((kind, job_id))
         return {'job_id': job_id, 'cleanup_confirmed': True}
+
+
+def test_inline_workflow_reaches_live_platform_orchestration(workflow, tmp_path, monkeypatch):
+    import rsi_cookbook.cli
+
+    runner = FakeRunner()
+    output = tmp_path / 'live'
+    monkeypatch.setenv('RSI_WORKFLOW_JSON', json.dumps(workflow))
+    monkeypatch.setattr(sys, 'argv', ['run.py', '--execute', '--output', str(output)])
+    monkeypatch.setattr(rsi_cookbook.cli, 'resolve_envloop_env', lambda *args, **kwargs: {})
+    monkeypatch.setattr(rsi_cookbook.cli, 'ElRunner', lambda **kwargs: runner)
+    run.main()
+    assert runner.submitted == ['train', 'inference']
+    assert runner.requests[0]['spec']['inputs'] == workflow['train']['inputs']
+    assert json.loads((output / 'report.json').read_text())['status'] == 'ready'
+
+
+def test_ambiguous_workflow_fails_before_platform_writes(workflow, tmp_path, monkeypatch):
+    monkeypatch.setenv('RSI_WORKFLOW_JSON', json.dumps(workflow))
+    output = tmp_path / 'live'
+    monkeypatch.setattr(sys, 'argv', ['run.py', '--execute', '--config', str(tmp_path / 'absent.json'),
+                                    '--output', str(output)])
+    with pytest.raises(SystemExit) as error:
+        run.main()
+    assert error.value.code == 2 and not output.exists()
+
+
+def test_oracle_delivers_inline_workflow_without_exposing_it_in_arguments(workflow, tmp_path):
+    executables = tmp_path / 'bin'
+    executables.mkdir()
+    capture = tmp_path / 'arguments.json'
+    python = executables / 'python3'
+    python.write_text(f'#!{sys.executable}\nimport json, os, sys\n'
+                      'from pathlib import Path\n'
+                      'Path(os.environ["CAPTURE"]).write_text(json.dumps(sys.argv[1:]))\n'
+                      'assert json.loads(os.environ["RSI_WORKFLOW_JSON"])["run_id"]\n')
+    python.chmod(0o700)
+    environment = {**os.environ, 'PATH': str(executables) + os.pathsep + os.environ.get('PATH', ''),
+                   'RSI_WORKFLOW_JSON': json.dumps(workflow), 'RSI_OUTPUT_DIR': str(tmp_path / 'output'),
+                   'RSI_ENV_DIR': str(TASK / 'environment'), 'CAPTURE': str(capture)}
+    environment.pop('RSI_WORKFLOW_CONFIG', None)
+    subprocess.run(['bash', str(TASK / 'solution/solve.sh')], env=environment, check=True)
+    arguments = json.loads(capture.read_text())
+    assert arguments[1] == str(TASK / 'solution/run.py') and '--execute' in arguments
+    assert '--config' not in arguments and json.dumps(workflow) not in arguments
 
 
 def test_live_orchestration_hands_off_last_checkpoint_without_evaluation(workflow, tmp_path):
