@@ -210,7 +210,9 @@ def test_inline_workflow_reaches_live_platform_orchestration(workflow, tmp_path,
     assert json.loads((output / 'report.json').read_text())['status'] == 'ready'
 
 
-def test_cli_failure_keeps_diagnostics_and_still_releases_train(workflow, tmp_path):
+@pytest.mark.parametrize('diagnostic_write_fails', [False, True])
+def test_cli_failure_keeps_diagnostics_and_still_releases_train(workflow, tmp_path, monkeypatch,
+                                                               diagnostic_write_fails):
     from rsi_cookbook.cli import ElCommandError
 
     class QueryFailure(FakeRunner):
@@ -219,13 +221,25 @@ def test_cli_failure_keeps_diagnostics_and_still_releases_train(workflow, tmp_pa
                                  stderr='Error: PERMISSION_DENIED\n  HTTP 403\n')
 
     runner = QueryFailure()
+    write_json = run.write_json
+
+    def write_report(path, value):
+        if diagnostic_write_fails and path.name == 'cli-error.json':
+            raise OSError('synthetic diagnostic storage failure')
+        write_json(path, value)
+
+    monkeypatch.setattr(run, 'write_json', write_report)
     with pytest.raises(ElCommandError):
         run.execute(workflow, TASK / 'environment', tmp_path, runner, 120, 120)
     diagnostic = tmp_path / 'cli-error.json'
-    assert json.loads(diagnostic.read_text()) == {
-        'exception_type': 'ElCommandError', 'message': 'synthetic query failure',
-        'code': 'PERMISSION_DENIED', 'http_status': 403, 'stderr': 'Error: PERMISSION_DENIED\n  HTTP 403\n'}
-    assert diagnostic.stat().st_mode & 0o777 == 0o600
+    if diagnostic_write_fails:
+        assert not diagnostic.exists()
+        assert json.loads((tmp_path / 'report.json').read_text())['cleanup_errors'] == ['CLI diagnostic write failed']
+    else:
+        assert json.loads(diagnostic.read_text()) == {
+            'exception_type': 'ElCommandError', 'message': 'synthetic query failure',
+            'code': 'PERMISSION_DENIED', 'http_status': 403, 'stderr': 'Error: PERMISSION_DENIED\n  HTTP 403\n'}
+        assert diagnostic.stat().st_mode & 0o777 == 0o600
     assert runner.released == [('train', 'job_synthetic')]
     assert runner.submitted == ['train']
 
