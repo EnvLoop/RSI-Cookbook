@@ -1,0 +1,44 @@
+{
+  "schema": "rsi-cookbook.vllm-serving-config/v2",
+  "task": "envloop/inference-qwen4-35b-a3b-128k-thinking-1000tps-vllm",
+  "base_recipe": "envloop/inference-qwen4-35b-a3b-vllm@a40c67d0ef0339ba0226fa7ab10bf456b11b82cb57c9fa8b95050c6b4e2971c8",
+  "candidate_recipe": "envloop://recipes/rsi-agent/qwen4-35b-a3b-128k-thinking-vllm-v2@2d5feac32f31583f296d0593713868b5e4614836a5e2c369a59ccf4cf8d12a5e",
+  "model": "Qwen/Qwen4-35B-A3B",
+  "revision": "849378c8db0d4537b7c6731738147378729d8920",
+  "dtype": "bfloat16",
+  "model_download_source": "huggingface",
+  "prefetch_base_model": true,
+  "image": "ghcr.io/envloop/envhub-train-infer:py3.14-torch2.14.0-cu13.2-vllm0.36.0rc1.dev217-trl1.18.0-swift4.7.0.dev0-qwen4-20261217-beta1@sha256:4179e228a9da05ba2d40a332d117df3a16f38e8692124dcea7d553eb866d2b6c",
+  "gpus": 2,
+  "gpu_type": "H100",
+  "tensor_parallel_size": 2,
+  "data_parallel_size": 1,
+  "max_model_len": 131072,
+  "max_num_batched_tokens": 65536,
+  "gpu_memory_utilization": 0.94,
+  "engine_args": {
+    "enforce_eager": false,
+    "max_num_seqs": 64,
+    "max_num_batched_tokens": 65536,
+    "quantization": "fp8",
+    "kv_cache_dtype": "fp8",
+    "language_model_only": true,
+    "gdn_prefill_backend": "triton",
+    "enable_prefix_caching": false,
+    "enable_chunked_prefill": true,
+    "async_scheduling": true,
+    "disable_log_requests": true,
+    "reasoning_parser": "qwen4",
+    "tokenizer_mode": "qwen4",
+    "trust_remote_code": true,
+    "seed": 17,
+    "generation_config": "vllm",
+    "speculative_config": {
+      "method": "mtp",
+      "num_speculative_tokens": 3
+    },
+    "engram_config": {
+      "cpu_offload": true
+    }
+  }
+}

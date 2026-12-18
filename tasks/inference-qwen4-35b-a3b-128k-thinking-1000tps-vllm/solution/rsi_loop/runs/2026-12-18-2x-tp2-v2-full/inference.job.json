@@ -1,0 +1,39 @@
+{
+  "spec": {
+    "schema": "envloop.job/v2",
+    "type": "inference",
+    "name": "cookbook-qwen4-35b-a3b-128k-thinking-1000tps-2xh100-tp2",
+    "runner": "envloop/bash@ea5ba0c6d840267c82c06dbf0111a6a6a6c405a7",
+    "recipe": "rsi-agent/qwen4-35b-a3b-128k-thinking-vllm-v2@2d5feac32f31583f296d0593713868b5e4614836a5e2c369a59ccf4cf8d12a5e",
+    "params": {
+      "image": "ghcr.io/envloop/envhub-train-infer:py3.14-torch2.14.0-cu13.2-vllm0.36.0rc1.dev217-trl1.18.0-swift4.7.0.dev0-qwen4-20261217-beta1@sha256:4179e228a9da05ba2d40a332d117df3a16f38e8692124dcea7d553eb866d2b6c",
+      "model_download_source": "huggingface",
+      "prefetch_base_model": true,
+      "max_model_len": 131072,
+      "tensor_parallel_size": 2,
+      "data_parallel_size": 1,
+      "max_num_batched_tokens": 65536,
+      "gpu_memory_utilization": 0.94
+    },
+    "resources": {
+      "gpus": 2,
+      "gpu_type": "H100",
+      "cpus": 16,
+      "memory_mb": 196608,
+      "storage_mb": 524288,
+      "shm_mb": 16384
+    },
+    "scaling": {
+      "min_replicas": 1,
+      "max_replicas": 1,
+      "scale_to_zero_after_seconds": 3600
+    },
+    "lifecycle": {
+      "release_on_finish": false,
+      "retention_seconds": 3600
+    },
+    "budget": {
+      "max_cost_usd": 12
+    }
+  }
+}
