@@ -24,7 +24,7 @@
       "data_parallel_size": 1
     },
     "budget": {
-      "max_cost_usd": 12
+      "max_cost_usd": 30
     }
   }
 }

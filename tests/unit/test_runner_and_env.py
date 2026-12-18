@@ -371,6 +371,61 @@ def test_qwen38_128k_verifier_rejects_h200(tmp_path: Path) -> None:
     assert any("H100" in err for err in res["errors"])
 
 
+def test_qwen38_128k_verifier_enforces_split_gates_and_rejects_bypasses(tmp_path: Path) -> None:
+    slug = "inference-qwen38-27b-128k-thinking-500tps-vllm"
+    stage_dir = tmp_path / "base-stage"
+    receipt = stage_task(REPO_ROOT, slug, stage_dir, blind=False)
+    env = os.environ.copy()
+    env.update(receipt["env"])
+    completed = subprocess.run(
+        ["bash", str(Path(receipt["solution_dir"]) / "solve.sh")],
+        cwd=str(stage_dir),
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    base_out = Path(receipt["output_dir"])
+    base_files = {p.name: p.read_text(encoding="utf-8") for p in base_out.iterdir() if p.is_file()}
+
+    # Oracle already has perf.all_content_nonempty=False (allowed for 4K long thinking).
+    ok = verify_task(REPO_ROOT, slug, output_dir=base_out, log_dir=tmp_path / "ok-logs")
+    assert ok["passed"] is True, ok
+
+    mutations: list[tuple[str, str, Any]] = [
+        ("max_replicas_gt_1", "inference.job.json", lambda d: d["spec"]["scaling"].update({"max_replicas": 2})),
+        ("budget_over_30", "inference.job.json", lambda d: d["spec"]["budget"].update({"max_cost_usd": 31})),
+        ("bool_gpus", "inference.job.json", lambda d: d["spec"]["resources"].update({"gpus": True})),
+        ("perf_no_ignore_eos", "protocol.json", lambda d: d["perf_policy"].update({"ignore_eos": False})),
+        ("quality_ignore_eos", "protocol.json", lambda d: d["quality_policy"].update({"ignore_eos": True})),
+        ("decode_below_500", "report.json", lambda d: d.update({"c16_decode_output_tps_min": 499.9})),
+        ("input_below_30k", "report.json", lambda d: d.update({"c16_aggregate_input_tps_min": 29999.0})),
+        ("stability_over_1", "report.json", lambda d: d.update({"c16_stability_ratio": 1.05})),
+        ("ttft_over_60", "report.json", lambda d: d.update({"ttft_p95_sec": 60.5})),
+        ("cold_start_over_1200", "report.json", lambda d: d.update({"cold_start_ready_sec": 1201})),
+        ("cached_nonzero", "report.json", lambda d: d.update({"cached_tokens": 1})),
+        ("cached_bool_false", "report.json", lambda d: d.update({"cached_tokens": False})),
+        ("http_failures_nonzero", "report.json", lambda d: d.update({"http_failures": 1})),
+        ("perf_short_output", "report.json", lambda d: d["perf"].update({"completion_tokens_min": 4095})),
+        ("perf_no_reasoning", "report.json", lambda d: d["perf"].update({"all_reasoning_observable": False})),
+        ("quality_empty_content", "report.json", lambda d: d["quality_dev"].update({"all_content_nonempty": False})),
+        ("quality_not_stop", "report.json", lambda d: d["quality_dev"].update({"all_finish_reason_stop": False})),
+        ("nan_string_bypass", "report.json", lambda d: d.update({"c16_decode_output_tps_min": "NaN"})),
+    ]
+    for label, filename, mutator in mutations:
+        bad_out = tmp_path / f"bad-{label}"
+        bad_out.mkdir()
+        for name, content in base_files.items():
+            (bad_out / name).write_text(content, encoding="utf-8")
+        payload = json.loads((bad_out / filename).read_text(encoding="utf-8"))
+        mutator(payload)
+        (bad_out / filename).write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        res = verify_task(REPO_ROOT, slug, output_dir=bad_out, log_dir=tmp_path / f"logs-{label}")
+        assert res["passed"] is False, f"Mutation {label} unexpectedly passed"
+        assert res["reward"] == 0
+
+
 def test_rsi_cookbook_project_skill_layout_and_frontmatter() -> None:
     canonical = REPO_ROOT / ".agents/skills/rsi-cookbook/SKILL.md"
     claude_link = REPO_ROOT / ".claude/skills/rsi-cookbook/SKILL.md"
