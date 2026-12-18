@@ -19,6 +19,8 @@ def write_json(path: Path, value: object) -> None:
 
 def execute(config: dict[str, Any], environment: Path, output: Path, runner: Any,
             train_timeout: float, inference_timeout: float) -> dict[str, Any]:
+    from rsi_cookbook.cli import ElCommandError
+
     requests = render_requests(config, environment)
     owned: list[tuple[str, str]] = []
     pending: tuple[str, str] | None = None
@@ -67,8 +69,16 @@ def execute(config: dict[str, Any], environment: Path, output: Path, runner: Any
         report['service'] = handoff
         write_json(output / 'report.json', report)
         return handoff
-    except BaseException:
+    except BaseException as error:
         errors: list[str] = []
+        if isinstance(error, ElCommandError):
+            error_path = output / 'cli-error.json'
+            try:
+                write_json(error_path, {'exception_type': type(error).__name__, 'message': str(error),
+                                        'code': error.code, 'http_status': error.status_code, 'stderr': error.stderr})
+                error_path.chmod(0o600)
+            except OSError:
+                errors.append('CLI diagnostic write failed')
         if pending:
             try:
                 recovered = runner.find_job(*pending)

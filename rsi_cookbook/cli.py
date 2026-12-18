@@ -1,12 +1,12 @@
 """Reusable EnvLoop CLI wrapper for Job submission, polling, and cleanup confirmation."""
 
-from collections.abc import Iterator, Mapping
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
 import time
+from collections.abc import Iterator, Mapping
+from pathlib import Path
 from typing import Any
 
 SUCCEEDED_STATUSES: frozenset[str] = frozenset({"succeeded", "completed"})
@@ -14,10 +14,28 @@ TERMINAL_STATUSES: frozenset[str] = SUCCEEDED_STATUSES | frozenset({"failed", "c
 ENVLOOP_SCOPE_FIELDS: tuple[str, ...] = ("BASE_URL", "API_KEY", "WORKSPACE_ID", "PROJECT_ID")
 _PROD_API_ORIGIN = "https://api.envloop.ai"
 _ERROR_CODE_RE = re.compile(r"^Error: ([A-Z][A-Z0-9_]+)$", re.MULTILINE)
+_HTTP_STATUS_RE = re.compile(r"^\s*HTTP ([1-5][0-9]{2})(?:,|\s*$)", re.MULTILINE)
+_TRANSIENT_HTTP_STATUSES = frozenset({429, 500, 502, 503, 504})
+_ANSI_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 
 
 class ElCommandError(RuntimeError):
     """Raised when an `el` CLI invocation fails without a recoverable terminal Job payload."""
+
+    def __init__(
+        self, message: str, *, code: str | None = None, status_code: int | None = None, stderr: str = ""
+    ) -> None:
+        super().__init__(message)
+        self.code = code
+        self.status_code = status_code
+        self.stderr = stderr
+
+    @property
+    def retryable(self) -> bool:
+        """Whether a read may be retried without masking a permanent rejection."""
+        if self.status_code is not None:
+            return self.status_code in _TRANSIENT_HTTP_STATUSES
+        return self.code in {"NETWORK_ERROR", "CLI_TIMEOUT"}
 
 
 def resolve_envloop_env(
@@ -93,15 +111,23 @@ class ElRunner:
     def run(self, *arguments: str, timeout_sec: float | None = None) -> dict[str, Any]:
         """Run `el <arguments> --json` and return the parsed JSON object."""
         effective_timeout = self.default_timeout_sec if timeout_sec is None else timeout_sec
-        result = subprocess.run(
-            [self.cli, *arguments, "--json"],
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            env=self.env,
-            timeout=effective_timeout,
-            check=False,
-        )
+        prefix = " ".join(arguments[:2]) if arguments else "el"
+        try:
+            result = subprocess.run(
+                [self.cli, *arguments, "--json"],
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                env=self.env,
+                timeout=effective_timeout,
+                check=False,
+            )
+        except subprocess.TimeoutExpired as error:
+            stderr = error.stderr.decode(errors="replace") if isinstance(error.stderr, bytes) else error.stderr or ""
+            raise ElCommandError(
+                f"el {prefix} timed out after {effective_timeout}s", code="CLI_TIMEOUT",
+                stderr=self._redact_error(stderr),
+            ) from None
         parsed: Any = None
         if result.stdout:
             try:
@@ -117,14 +143,50 @@ class ElRunner:
                 and parsed.get("status") in TERMINAL_STATUSES
             ):
                 return parsed
-            match = _ERROR_CODE_RE.search(result.stderr)
-            detail = f" ({match.group(1)})" if match else ""
-            prefix = " ".join(arguments[:2]) if arguments else "el"
-            raise ElCommandError(f"el {prefix} exited with {result.returncode}{detail}")
+            stderr = self._redact_error(result.stderr)
+            match = _ERROR_CODE_RE.search(stderr)
+            code = match.group(1) if match else None
+            status_match = _HTTP_STATUS_RE.search(stderr)
+            status_code = int(status_match.group(1)) if status_match else None
+            metadata = [code] if code else []
+            if status_code is not None:
+                metadata.append(f"HTTP {status_code}")
+            detail = f" ({', '.join(metadata)})" if metadata else ""
+            raise ElCommandError(
+                f"el {prefix} exited with {result.returncode}{detail}", code=code, status_code=status_code, stderr=stderr
+            )
         if not isinstance(parsed, dict):
-            prefix = " ".join(arguments[:2]) if arguments else "el"
-            raise ElCommandError(f"el {prefix} returned a non-object JSON payload")
+            raise ElCommandError(
+                f"el {prefix} returned a non-object JSON payload", stderr=self._redact_error(result.stderr)
+            )
         return parsed
+
+    def _redact_error(self, stderr: str) -> str:
+        text = _ANSI_RE.sub("", stderr)
+        secrets = sorted(
+            (value for name, value in self.env.items() if len(value) >= 8
+             and any(part in name.upper() for part in ("KEY", "TOKEN", "SECRET", "PASSWORD", "CREDENTIAL"))),
+            key=len, reverse=True,
+        )
+        for secret in secrets:
+            text = text.replace(secret, "<redacted>")
+        text = re.sub(r"(?i)\bBearer\s+[^\s\"']+", "Bearer <redacted>", text)
+        text = re.sub(r"https?://[^\s<>\"']+", "<redacted-url>", text)
+        return text[:16000]
+
+    def _read_job(self, job_id: str, deadline: float) -> dict[str, Any]:
+        """Retry transient Job reads at most four times within the caller's deadline."""
+        for attempt in range(4):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError(f"Job {job_id} status query exceeded the polling deadline")
+            try:
+                return self.run("job", "get", job_id, timeout_sec=min(60.0, remaining))
+            except ElCommandError as error:
+                if not error.retryable or attempt == 3:
+                    raise
+            time.sleep(min(2.0 ** attempt, max(0.0, deadline - time.monotonic())))
+        raise AssertionError("Job query retry limit was not enforced")
 
     def pages(self, *arguments: str) -> Iterator[dict[str, Any]]:
         """Iterate over cursor-paginated `items` from an `el ... list` command."""
@@ -168,7 +230,7 @@ class ElRunner:
         """Poll `el job get` until terminal (and optionally `training.cleanup_confirmed`)."""
         deadline = time.monotonic() + timeout_sec
         while time.monotonic() < deadline:
-            job = self.run("job", "get", job_id, timeout_sec=60.0)
+            job = self._read_job(job_id, deadline)
             status = job.get("status")
             training = job.get("training")
             cleanup_ok = not require_training_cleanup or (
@@ -176,7 +238,7 @@ class ElRunner:
             )
             if isinstance(status, str) and status in TERMINAL_STATUSES and cleanup_ok:
                 return job
-            time.sleep(poll_interval_sec)
+            time.sleep(min(poll_interval_sec, max(0.0, deadline - time.monotonic())))
         raise TimeoutError(f"Job {job_id} did not reach expected terminal state within {timeout_sec}s")
 
     def wait_inference_ready(
@@ -189,7 +251,7 @@ class ElRunner:
         """Poll `el job get` until `inference.service_status == 'READY'` or fail if terminal."""
         deadline = time.monotonic() + timeout_sec
         while time.monotonic() < deadline:
-            job = self.run("job", "get", job_id, timeout_sec=60.0)
+            job = self._read_job(job_id, deadline)
             status = job.get("status")
             inference = job.get("inference")
             service_status = inference.get("service_status") if isinstance(inference, dict) else None
@@ -197,7 +259,7 @@ class ElRunner:
                 return inference
             if isinstance(status, str) and status in TERMINAL_STATUSES:
                 raise RuntimeError(f"Inference Job {job_id} terminated early with status={status}")
-            time.sleep(poll_interval_sec)
+            time.sleep(min(poll_interval_sec, max(0.0, deadline - time.monotonic())))
         raise TimeoutError(f"Inference Job {job_id} did not become READY within {timeout_sec}s")
 
     def stop_and_confirm_release(
@@ -209,15 +271,21 @@ class ElRunner:
         poll_interval_sec: float = 5.0,
     ) -> dict[str, Any]:
         """Stop a non-terminal Job and wait until platform resource release is confirmed."""
-        current = self.run("job", "get", job_id, timeout_sec=60.0)
+        deadline = time.monotonic() + timeout_sec
+        current = self._read_job(job_id, deadline)
         if current.get("status") not in TERMINAL_STATUSES:
-            self.run("job", "stop", job_id, timeout_sec=60.0)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError(f"Job {job_id} stop exceeded the cleanup deadline")
+            self.run("job", "stop", job_id, timeout_sec=min(60.0, remaining))
         if job_type == "train":
-            return self.wait_job(job_id, timeout_sec, require_training_cleanup=True, poll_interval_sec=poll_interval_sec)
+            return self.wait_job(
+                job_id, max(0.0, deadline - time.monotonic()),
+                require_training_cleanup=True, poll_interval_sec=poll_interval_sec,
+            )
         if job_type == "inference":
-            deadline = time.monotonic() + timeout_sec
             while time.monotonic() < deadline:
-                job = self.run("job", "get", job_id, timeout_sec=60.0)
+                job = self._read_job(job_id, deadline)
                 detail = job.get("inference")
                 replicas = detail.get("replicas") if isinstance(detail, dict) else None
                 if (
@@ -230,6 +298,8 @@ class ElRunner:
                     and replicas.get("ready") == 0
                 ):
                     return job
-                time.sleep(poll_interval_sec)
+                time.sleep(min(poll_interval_sec, max(0.0, deadline - time.monotonic())))
             raise TimeoutError(f"Inference release not confirmed for Job {job_id} within {timeout_sec}s")
-        return self.wait_job(job_id, timeout_sec, poll_interval_sec=poll_interval_sec)
+        return self.wait_job(
+            job_id, max(0.0, deadline - time.monotonic()), poll_interval_sec=poll_interval_sec
+        )

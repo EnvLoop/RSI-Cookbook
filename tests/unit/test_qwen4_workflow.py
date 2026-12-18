@@ -210,6 +210,26 @@ def test_inline_workflow_reaches_live_platform_orchestration(workflow, tmp_path,
     assert json.loads((output / 'report.json').read_text())['status'] == 'ready'
 
 
+def test_cli_failure_keeps_diagnostics_and_still_releases_train(workflow, tmp_path):
+    from rsi_cookbook.cli import ElCommandError
+
+    class QueryFailure(FakeRunner):
+        def wait_job(self, job_id, timeout, **options):
+            raise ElCommandError('synthetic query failure', code='PERMISSION_DENIED', status_code=403,
+                                 stderr='Error: PERMISSION_DENIED\n  HTTP 403\n')
+
+    runner = QueryFailure()
+    with pytest.raises(ElCommandError):
+        run.execute(workflow, TASK / 'environment', tmp_path, runner, 120, 120)
+    diagnostic = tmp_path / 'cli-error.json'
+    assert json.loads(diagnostic.read_text()) == {
+        'exception_type': 'ElCommandError', 'message': 'synthetic query failure',
+        'code': 'PERMISSION_DENIED', 'http_status': 403, 'stderr': 'Error: PERMISSION_DENIED\n  HTTP 403\n'}
+    assert diagnostic.stat().st_mode & 0o777 == 0o600
+    assert runner.released == [('train', 'job_synthetic')]
+    assert runner.submitted == ['train']
+
+
 def test_ambiguous_workflow_fails_before_platform_writes(workflow, tmp_path, monkeypatch):
     monkeypatch.setenv('RSI_WORKFLOW_JSON', json.dumps(workflow))
     output = tmp_path / 'live'
