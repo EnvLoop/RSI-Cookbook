@@ -1,0 +1,107 @@
+schema_version = "envloop.recipe/v3"
+
+[recipe]
+name = "rsi-agent/qwen4-35b-a3b-128k-thinking-vllm-v2"
+types = ["inference"]
+
+[runner]
+name = "envloop/bash"
+abi = "envloop.recipe/1"
+
+[inference]
+operations = ["chat.completions"]
+
+[inference.examples]
+"chat.completions" = "envloop_recipe/recipes/inference/inference-qwen4-35b-a3b-vllm/examples/chat-completions.json"
+
+[source]
+repository = "https://github.com/envloop-cookbook/RSI-Cookbook"
+paths = ["entrypoint.sh", "envloop_recipe"]
+
+[inputs.checkpoint]
+kind = "checkpoint"
+required = false
+
+[inputs.model]
+kind = "checkpoint"
+required = false
+model = { id = "Qwen/Qwen4-35B-A3B", revision = "849378c8db0d4537b7c6731738147378729d8920" }
+
+[params]
+model_download_source = { type = "string", default = "huggingface", enum = ["huggingface", "ans"] }
+prefetch_base_model = { type = "boolean", default = true }
+model = { type = "string", default = "Qwen/Qwen4-35B-A3B", locked = true }
+revision = { type = "string", default = "849378c8db0d4537b7c6731738147378729d8920", locked = true }
+dtype = { type = "string", default = "bfloat16", enum = ["bfloat16"], locked = true }
+max_model_len = { type = "integer", default = 131072, minimum = 4096, maximum = 131072 }
+tensor_parallel_size = { type = "integer", default = 4, minimum = 1, maximum = 4 }
+data_parallel_size = { type = "integer", default = 1, minimum = 1, maximum = 8 }
+max_num_batched_tokens = { type = "integer", default = 65536, minimum = 4096, maximum = 131072 }
+max_num_seqs = { type = "integer", default = 64, minimum = 1, maximum = 256 }
+enforce_eager = { type = "boolean", default = false }
+enable_chunked_prefill = { type = "boolean", default = true }
+enable_prefix_caching = { type = "boolean", default = false }
+async_scheduling = { type = "boolean", default = true }
+kv_cache_dtype = { type = "string", default = "fp8", enum = ["auto", "fp8", "fp8_e4m3", "fp8_e5m2"] }
+gpu_memory_utilization = { type = "number", default = 0.94, minimum = 0.75, maximum = 0.95 }
+extensions = { type = "array", default = [], locked = true }
+max_lora_rank = { type = "integer", default = 16, enum = [8, 16, 32, 64] }
+
+[params.engine_args]
+type = "object"
+locked = true
+default = { enforce_eager = false, max_num_seqs = 64, enable_prefix_caching = false, enable_chunked_prefill = true, async_scheduling = true, disable_log_requests = true, quantization = "fp8", kv_cache_dtype = "fp8", reasoning_parser = "qwen4", seed = 17, generation_config = "vllm", trust_remote_code = true, tokenizer_mode = "qwen4", language_model_only = true, gdn_prefill_backend = "triton", max_num_batched_tokens = 65536, speculative_config = { method = "mtp", num_speculative_tokens = 3 }, engram_config = { cpu_offload = true } }
+
+[params.engine_args.properties.enforce_eager]
+type = "boolean"
+
+[params.engine_args.properties.max_num_seqs]
+type = "integer"
+
+[params.engine_args.properties.seed]
+type = "integer"
+
+[params.engine_args.properties.generation_config]
+type = "string"
+
+[params.engine_args.properties.speculative_config]
+type = "object"
+
+[params.engine_args.properties.enable_prefix_caching]
+type = "boolean"
+
+[params.engine_args.properties.enable_chunked_prefill]
+type = "boolean"
+
+[params.engine_args.properties.async_scheduling]
+type = "boolean"
+
+[params.engine_args.properties.trust_remote_code]
+type = "boolean"
+
+[params.engine_args.properties.tokenizer_mode]
+type = "string"
+
+[params.engine_args.properties.reasoning_parser]
+type = "string"
+
+[params.engine_args.properties.engram_config]
+type = "object"
+
+[params.engine_args.properties.disable_log_requests]
+type = "boolean"
+
+[params.engine_args.properties.quantization]
+type = "string"
+
+[params.engine_args.properties.kv_cache_dtype]
+type = "string"
+
+[params.engine_args.properties.language_model_only]
+type = "boolean"
+
+[params.engine_args.properties.gdn_prefill_backend]
+type = "string"
+
+[params.engine_args.properties.max_num_batched_tokens]
+type = "integer"

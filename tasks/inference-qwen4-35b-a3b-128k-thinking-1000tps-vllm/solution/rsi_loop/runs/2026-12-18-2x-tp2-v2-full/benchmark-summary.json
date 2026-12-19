@@ -1,0 +1,43 @@
+{
+  "schema": "qwen4-128k-coldprefix-bench/v1",
+  "stage": "full",
+  "model": "YOUR_WORKSPACE_ID/cookbook-qwen4-35b-a3b-128k-thinking-1000tps-2xh100-tp2",
+  "aggregate_output_tps_c16_reps": [
+    286.0139924532967,
+    241.35105077291468,
+    246.502507176039
+  ],
+  "aggregate_output_tps_c16_min": 241.35105077291468,
+  "c16_mean": 257.95585013408345,
+  "c16_stability_ratio": 0.9356292972129233,
+  "c16_wall_sec": [
+    76.27249217033386,
+    74.2984127998352,
+    72.80656170845032
+  ],
+  "ttft_p95_sec": 63.04190492630005,
+  "c1_output_tps": 123.7579173257353,
+  "c4_output_tps": 202.09128505167104,
+  "quality_dev": {
+    "passed": 20,
+    "total": 20,
+    "pass_rate": 1.0,
+    "failed_families": []
+  },
+  "long_context": {
+    "requests": 48,
+    "answer_ok": 48,
+    "finish_stop": 48,
+    "reasoning_observed": 48,
+    "nonempty_final": 48,
+    "prompt_tokens_min": 65779,
+    "prompt_tokens_max": 123471,
+    "mean_completion_tokens": 1201.9583333333333,
+    "errors": []
+  },
+  "cached_tokens_total": 0,
+  "cached_tokens_unreported_requests": 100,
+  "unique_nonces": true,
+  "unique_prompt_sha256": true,
+  "total_requests": 102
+}
