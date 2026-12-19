@@ -69,7 +69,7 @@ Tasks span four RSI domains:
 
 | Task | Job Types | Compute | Scope | Links |
 | :--- | :--- | :--- | :--- | :--- |
-| `inference-qwen4-35b-a3b-128k-thinking-1000tps-vllm` | `inference`, `bench` | up to 4×H100 | 128K cold-prefix thinking vLLM serving optimization (`>= 1000` C16 TPS, SLO, stability, `$60` budget) | [instruction](tasks/inference-qwen4-35b-a3b-128k-thinking-1000tps-vllm/instruction.md) · [`task.toml`](tasks/inference-qwen4-35b-a3b-128k-thinking-1000tps-vllm/task.toml) |
+| `inference-qwen4-35b-a3b-128k-thinking-500tps-vllm` | `inference`, `bench` | up to 2×H100 | 128K cold-prefix thinking vLLM serving optimization (`>= 500` C16 TPS, TTFT `<= 40s`, stability, `$40` budget) | [instruction](tasks/inference-qwen4-35b-a3b-128k-thinking-500tps-vllm/instruction.md) · [`task.toml`](tasks/inference-qwen4-35b-a3b-128k-thinking-500tps-vllm/task.toml) |
 | `inference-qwen38-27b-128k-thinking-500tps-vllm` | `inference`, `bench` | up to 4×H100 | 128K cold-prefix thinking vLLM serving optimization (4K fixed `perf` decode `>= 500` TPS, prefill `>= 30K` TPS, TTFT `<= 60s`, `$150` budget) | [instruction](tasks/inference-qwen38-27b-128k-thinking-500tps-vllm/instruction.md) · [`task.toml`](tasks/inference-qwen38-27b-128k-thinking-500tps-vllm/task.toml) |
 | `inference-qwen38-27b-no-thinking-500tps-vllm` | `inference`, `bench` | 1×H100 | Single-GPU no-thinking vLLM serving optimization (`>= 500` C16 TPS, zero quality regression) | [instruction](tasks/inference-qwen38-27b-no-thinking-500tps-vllm/instruction.md) · [`task.toml`](tasks/inference-qwen38-27b-no-thinking-500tps-vllm/task.toml) |
 | `train-qwen4-35b-a3b-lora-sft-swift-vllm` | `train`, `inference` | configurable | External Dataset and parameter configuration, Swift LoRA SFT with public Job loss verification, and vLLM serving from the last training Checkpoint; offline preparation receives no success reward | [instruction](tasks/train-qwen4-35b-a3b-lora-sft-swift-vllm/instruction.md) · [`task.toml`](tasks/train-qwen4-35b-a3b-lora-sft-swift-vllm/task.toml) · [workflow reference](tasks/train-qwen4-35b-a3b-lora-sft-swift-vllm/solution/README.md) |
@@ -87,7 +87,7 @@ Tasks run natively via Harbor or without Docker using the built-in `rsi-cookbook
 rsi-cookbook list
 
 # Stage a task for blind agent evaluation (withholds solution/ and tests/)
-rsi-cookbook stage inference-qwen4-35b-a3b-128k-thinking-1000tps-vllm --dest /tmp/work --blind
+rsi-cookbook stage inference-qwen4-35b-a3b-128k-thinking-500tps-vllm --dest /tmp/work --blind
 
 # Run an oracle reference (non-blind) and verify deliverables locally
 rsi-cookbook stage inference-qwen38-27b-128k-thinking-500tps-vllm --dest /tmp/work-oracle

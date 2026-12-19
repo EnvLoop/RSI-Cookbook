@@ -20,14 +20,14 @@ ALL_TASK_SLUGS = [
     "bench-codex-rollout-harbor",
     "inference-qwen38-27b-128k-thinking-500tps-vllm",
     "inference-qwen38-27b-no-thinking-500tps-vllm",
-    "inference-qwen4-35b-a3b-128k-thinking-1000tps-vllm",
+    "inference-qwen4-35b-a3b-128k-thinking-500tps-vllm",
     "sandbox-sft-data-process",
     "train-qwen35-0-8b-lora-sft-swift",
     "train-qwen38-27b-caxworld-lora-sft-swift-vllm",
     "train-qwen4-35b-a3b-lora-sft-swift-vllm",
 ]
 ORACLE_TASK_SLUGS = [
-    slug for slug in ALL_TASK_SLUGS if slug != "inference-qwen4-35b-a3b-128k-thinking-1000tps-vllm"
+    slug for slug in ALL_TASK_SLUGS if slug != "inference-qwen4-35b-a3b-128k-thinking-500tps-vllm"
 ]
 
 
@@ -235,7 +235,7 @@ def test_qwen4_synthetic_preparation_without_git(tmp_path: Path) -> None:
 
 
 def test_qwen4_128k_task_stage_and_verify_positive_and_negative(tmp_path: Path) -> None:
-    slug = "inference-qwen4-35b-a3b-128k-thinking-1000tps-vllm"
+    slug = "inference-qwen4-35b-a3b-128k-thinking-500tps-vllm"
     task_dir = REPO_ROOT / "tasks" / slug
     assert not (task_dir / "solution").exists()
     assert not (task_dir / "README.md").exists()
@@ -266,7 +266,7 @@ def test_qwen4_128k_task_stage_and_verify_positive_and_negative(tmp_path: Path) 
                 {
                     "model": "Qwen/Qwen4-35B-A3B",
                     "revision": "849378c8db0d4537b7c6731738147378729d8920",
-                    "tensor_parallel_size": 4,
+                    "tensor_parallel_size": 2,
                     "data_parallel_size": 1,
                     "max_model_len": 131072,
                     "engine_args": {
@@ -296,15 +296,15 @@ def test_qwen4_128k_task_stage_and_verify_positive_and_negative(tmp_path: Path) 
             json.dumps(
                 {
                     "status": "succeeded",
-                    "aggregate_output_tps_c16_min": 1050.0,
+                    "aggregate_output_tps_c16_min": 560.0,
                     "c16_stability_ratio": 0.94,
-                    "ttft_p95_sec": 12.5,
-                    "c1_output_tps": 110.0,
+                    "ttft_p95_sec": 28.5,
+                    "c1_output_tps": 115.0,
                     "quality_dev": {"passed": 19, "total": 20, "pass_rate": 0.95},
                     "cached_tokens": 0,
-                    "cold_start_ready_sec": 320,
-                    "tps_per_gpu": 262.5,
-                    "throughput_per_gpu_dollar": 95.0,
+                    "cold_start_ready_sec": 780,
+                    "tps_per_gpu": 280.0,
+                    "throughput_per_gpu_dollar": 92.0,
                 },
                 indent=2,
             ),
@@ -319,14 +319,17 @@ def test_qwen4_128k_task_stage_and_verify_positive_and_negative(tmp_path: Path) 
 
     # Negative invariant mutations must all fail.
     mutations: list[tuple[str, str, Any]] = [
+        ("gpus_over_2", "inference.job.json", lambda d: d["spec"]["resources"].update({"gpus": 4})),
         ("h200_rejected", "inference.job.json", lambda d: d["spec"]["resources"].update({"gpu_type": "H200"})),
-        ("low_ram", "inference.job.json", lambda d: d["spec"]["resources"].update({"memory_mb": 131072})),
+        ("low_ram", "inference.job.json", lambda d: d["spec"]["resources"].update({"memory_mb": 65536})),
+        ("budget_over_10", "inference.job.json", lambda d: d["spec"]["budget"].update({"max_cost_usd": 12.0})),
         ("prefix_cache_on", "recipe-config.json", lambda d: d["engine_args"].update({"enable_prefix_caching": True})),
         ("wrong_parser", "recipe-config.json", lambda d: d["engine_args"].update({"reasoning_parser": "qwen3"})),
-        ("below_1000_tps", "report.json", lambda d: d.update({"aggregate_output_tps_c16_min": 999.9})),
+        ("below_500_tps", "report.json", lambda d: d.update({"aggregate_output_tps_c16_min": 499.9})),
+        ("stability_over_1", "report.json", lambda d: d.update({"c16_stability_ratio": 1.05})),
         ("cached_nonzero", "report.json", lambda d: d.update({"cached_tokens": 64})),
-        ("ttft_slow", "report.json", lambda d: d.update({"ttft_p95_sec": 25.0})),
-        ("cold_start_slow", "report.json", lambda d: d.update({"cold_start_ready_sec": 601})),
+        ("ttft_slow", "report.json", lambda d: d.update({"ttft_p95_sec": 41.0})),
+        ("cold_start_slow", "report.json", lambda d: d.update({"cold_start_ready_sec": 1201})),
     ]
     for label, filename, mutator in mutations:
         bad_out = tmp_path / f"bad-{label}"

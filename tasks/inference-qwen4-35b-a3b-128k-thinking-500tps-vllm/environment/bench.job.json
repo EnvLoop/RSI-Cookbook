@@ -13,7 +13,7 @@
     },
     "params": {
       "endpoint": "https://YOUR_ENVLOOP_ORIGIN/api/v1/jobs/INFERENCE_JOB_ID/inference/chat/completions",
-      "model": "YOUR_WORKSPACE_ID/cookbook-qwen4-35b-a3b-128k-thinking-1000tps",
+      "model": "YOUR_WORKSPACE_ID/cookbook-qwen4-35b-a3b-128k-thinking-500tps",
       "stage": "fast_probe",
       "mode": "dev"
     },
