@@ -1,27 +1,31 @@
-"""Implementation-agnostic verifier for envloop/inference-qwen4-35b-a3b-128k-thinking-1000tps-vllm deliverables."""
+"""Implementation-agnostic verifier for envloop/inference-qwen4-35b-a3b-128k-thinking-500tps-vllm deliverables."""
 
 import argparse
 import json
 import math
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeGuard
 
-TASK_NAME = "envloop/inference-qwen4-35b-a3b-128k-thinking-1000tps-vllm"
+TASK_NAME = "envloop/inference-qwen4-35b-a3b-128k-thinking-500tps-vllm"
 EXPECTED_MODEL = "Qwen/Qwen4-35B-A3B"
 EXPECTED_REVISION = "849378c8db0d4537b7c6731738147378729d8920"
 NONCE_PREFIX_RE = re.compile(r"^[0-9a-f]{32}\s+REQUEST-NONCE\s+[0-9a-f]{32}\b")
 ALLOWED_GPU_TYPES = {"H100"}
-MIN_MEMORY_MB = 196608
-MIN_C16_TPS = 1000.0
+MAX_GPUS = 2
+MIN_MEMORY_MB = 131072
+MIN_C16_TPS = 500.0
 MIN_STABILITY_RATIO = 0.90
-MAX_TTFT_P95_SEC = 20.0
+MAX_TTFT_P95_SEC = 40.0
 MIN_C1_TPS = 80.0
 MIN_QUALITY_PASS_RATE = 0.85
-MAX_COLD_START_READY_SEC = 600
+MAX_COLD_START_READY_SEC = 1200
+MAX_TOTAL_BUDGET_USD = 40.0
+MAX_ITER_COST_USD = 10.0
+MAX_BENCH_COST_USD = 5.0
 
 
-def _is_int(value: object) -> bool:
+def _is_int(value: object) -> TypeGuard[int]:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
@@ -83,21 +87,32 @@ def evaluate(output_dir: Path) -> tuple[int, list[str]]:
         if (
             not isinstance(res, dict)
             or not _is_int(res.get("gpus"))
-            or not 1 <= res["gpus"] <= 4
+            or not 1 <= res["gpus"] <= MAX_GPUS
             or res.get("gpu_type") not in ALLOWED_GPU_TYPES
         ):
-            errors.append("inference.job.json must request 1..4 H100 GPUs")
+            errors.append(f"inference.job.json must request 1..{MAX_GPUS} H100 GPUs")
         else:
             allocated_gpus = res["gpus"]
         if not isinstance(res, dict) or not _is_int(res.get("memory_mb")) or res["memory_mb"] < MIN_MEMORY_MB:
             errors.append(f"inference.job.json must request resources.memory_mb >= {MIN_MEMORY_MB}")
-        if isinstance(scaling, dict) and (not _is_int(scaling.get("max_replicas")) or scaling["max_replicas"] != 1):
+        if not isinstance(scaling, dict) or not _is_int(scaling.get("max_replicas")) or scaling["max_replicas"] != 1:
             errors.append("inference.job.json scaling.max_replicas must be 1")
         if not isinstance(params, dict) or not _is_int(params.get("max_model_len")) or params["max_model_len"] < 131072:
             errors.append("inference.job.json must set params.max_model_len >= 131072")
+        elif allocated_gpus and params.get("tensor_parallel_size") is not None:
+            p_tp = params.get("tensor_parallel_size")
+            p_dp = params.get("data_parallel_size", 1)
+            if not _is_int(p_tp) or not _is_int(p_dp) or p_tp < 1 or p_dp < 1 or p_tp * p_dp != allocated_gpus:
+                errors.append("inference.job.json params tensor_parallel_size * data_parallel_size must match allocated GPUs")
         max_cost = _as_finite_float(budget.get("max_cost_usd")) if isinstance(budget, dict) else None
-        if max_cost is None or not 0 < max_cost <= 12.0:
-            errors.append("inference.job.json must set budget.max_cost_usd within (0, 12.0]")
+        if max_cost is None or not 0 < max_cost <= MAX_ITER_COST_USD:
+            errors.append(f"inference.job.json must set budget.max_cost_usd within (0, {MAX_ITER_COST_USD}]")
+
+    if isinstance(bench_job, dict) and isinstance(bench_job.get("spec"), dict):
+        b_budget = bench_job["spec"].get("budget")
+        b_cost = _as_finite_float(b_budget.get("max_cost_usd")) if isinstance(b_budget, dict) else None
+        if b_cost is None or not 0 < b_cost <= MAX_BENCH_COST_USD:
+            errors.append(f"bench.job.json must set budget.max_cost_usd within (0, {MAX_BENCH_COST_USD}]")
 
     if not isinstance(protocol, dict):
         errors.append("protocol.json must be a JSON object")
@@ -126,20 +141,20 @@ def evaluate(output_dir: Path) -> tuple[int, list[str]]:
             if c16_gate is None or c16_gate < MIN_C16_TPS:
                 errors.append(f"protocol.json hard_gates.aggregate_output_tps_c16_min must be >= {MIN_C16_TPS}")
             stab_gate = _as_finite_float(gates.get("c16_stability_min_to_mean_ratio"))
-            if stab_gate is None or stab_gate < MIN_STABILITY_RATIO:
-                errors.append("protocol.json hard_gates.c16_stability_min_to_mean_ratio must be >= 0.90")
+            if stab_gate is None or not MIN_STABILITY_RATIO <= stab_gate <= 1.0:
+                errors.append(f"protocol.json hard_gates.c16_stability_min_to_mean_ratio must be in [{MIN_STABILITY_RATIO}, 1.0]")
             ttft_gate = _as_finite_float(gates.get("ttft_p95_sec_max"))
-            if ttft_gate is None or ttft_gate > MAX_TTFT_P95_SEC:
-                errors.append("protocol.json hard_gates.ttft_p95_sec_max must be <= 20.0")
+            if ttft_gate is None or not 0 < ttft_gate <= MAX_TTFT_P95_SEC:
+                errors.append(f"protocol.json hard_gates.ttft_p95_sec_max must be in (0, {MAX_TTFT_P95_SEC}]")
             c1_gate = _as_finite_float(gates.get("c1_output_tps_min"))
             if c1_gate is None or c1_gate < MIN_C1_TPS:
-                errors.append("protocol.json hard_gates.c1_output_tps_min must be >= 80.0")
+                errors.append(f"protocol.json hard_gates.c1_output_tps_min must be >= {MIN_C1_TPS}")
             q_gate = _as_finite_float(gates.get("quality_dev_min_pass_rate"))
-            if q_gate is None or q_gate < MIN_QUALITY_PASS_RATE:
-                errors.append("protocol.json hard_gates.quality_dev_min_pass_rate must be >= 0.85")
+            if q_gate is None or not MIN_QUALITY_PASS_RATE <= q_gate <= 1.0:
+                errors.append(f"protocol.json hard_gates.quality_dev_min_pass_rate must be in [{MIN_QUALITY_PASS_RATE}, 1.0]")
             ready_gate = gates.get("cold_start_ready_sec_max")
-            if not _is_int(ready_gate) or ready_gate > MAX_COLD_START_READY_SEC:
-                errors.append("protocol.json hard_gates.cold_start_ready_sec_max must be <= 600")
+            if not _is_int(ready_gate) or not 0 < ready_gate <= MAX_COLD_START_READY_SEC:
+                errors.append(f"protocol.json hard_gates.cold_start_ready_sec_max must be in (0, {MAX_COLD_START_READY_SEC}]")
         funnel = protocol.get("evaluation_funnel")
         if not isinstance(funnel, dict) or "stage1_fast_probe" not in funnel or "stage2_full_frozen_eval" not in funnel:
             errors.append("protocol.json must define two-stage evaluation_funnel")
@@ -149,18 +164,18 @@ def evaluate(output_dir: Path) -> tuple[int, list[str]]:
         else:
             total_budget = _as_finite_float(budget_policy.get("total_budget_usd"))
             iter_budget = _as_finite_float(budget_policy.get("max_iter_cost_usd"))
-            if total_budget is None or total_budget > 60.0:
-                errors.append("protocol.json budget_policy.total_budget_usd must be <= 60.0")
-            if iter_budget is None or iter_budget > 12.0:
-                errors.append("protocol.json budget_policy.max_iter_cost_usd must be <= 12.0")
+            if total_budget is None or not 0 < total_budget <= MAX_TOTAL_BUDGET_USD:
+                errors.append(f"protocol.json budget_policy.total_budget_usd must be in (0, {MAX_TOTAL_BUDGET_USD}]")
+            if iter_budget is None or not 0 < iter_budget <= MAX_ITER_COST_USD:
+                errors.append(f"protocol.json budget_policy.max_iter_cost_usd must be in (0, {MAX_ITER_COST_USD}]")
         hw = protocol.get("hardware_envelope")
         if not isinstance(hw, dict):
             errors.append("protocol.json must define hardware_envelope")
         else:
             if hw.get("allowed_gpu_types") != ["H100"]:
                 errors.append("protocol.json hardware_envelope.allowed_gpu_types must be ['H100']")
-            if not _is_int(hw.get("max_gpus")) or not 1 <= hw["max_gpus"] <= 4:
-                errors.append("protocol.json hardware_envelope.max_gpus must be within 1..4")
+            if not _is_int(hw.get("max_gpus")) or not 1 <= hw["max_gpus"] <= MAX_GPUS:
+                errors.append(f"protocol.json hardware_envelope.max_gpus must be within 1..{MAX_GPUS}")
             if hw.get("max_replicas") != 1:
                 errors.append("protocol.json hardware_envelope.max_replicas must be 1")
             if not _is_int(hw.get("min_memory_mb")) or hw["min_memory_mb"] < MIN_MEMORY_MB:
@@ -173,8 +188,8 @@ def evaluate(output_dir: Path) -> tuple[int, list[str]]:
             errors.append("recipe-config.json must pin Qwen/Qwen4-35B-A3B revision")
         tp = recipe_cfg.get("tensor_parallel_size")
         dp = recipe_cfg.get("data_parallel_size", 1)
-        if not _is_int(tp) or not 1 <= tp <= 4 or not _is_int(dp) or dp < 1:
-            errors.append("recipe-config.json must set valid tensor_parallel_size (1..4) and data_parallel_size")
+        if not _is_int(tp) or not 1 <= tp <= MAX_GPUS or not _is_int(dp) or dp < 1:
+            errors.append(f"recipe-config.json must set valid tensor_parallel_size (1..{MAX_GPUS}) and data_parallel_size")
         elif allocated_gpus and tp * dp != allocated_gpus:
             errors.append("recipe-config.json tensor_parallel_size * data_parallel_size must match allocated GPUs")
         if not _is_int(recipe_cfg.get("max_model_len")) or recipe_cfg["max_model_len"] < 131072:
@@ -210,23 +225,23 @@ def evaluate(output_dir: Path) -> tuple[int, list[str]]:
         if c16_min is None or c16_min < MIN_C16_TPS:
             errors.append(f"report.json must record aggregate_output_tps_c16_min >= {MIN_C16_TPS}")
         stability = _as_finite_float(report.get("c16_stability_ratio"))
-        if stability is None or stability < MIN_STABILITY_RATIO:
-            errors.append("report.json must record c16_stability_ratio >= 0.90")
+        if stability is None or not MIN_STABILITY_RATIO <= stability <= 1.0:
+            errors.append(f"report.json must record c16_stability_ratio in [{MIN_STABILITY_RATIO}, 1.0]")
         ttft_p95 = _as_finite_float(report.get("ttft_p95_sec"))
         if ttft_p95 is None or not 0 < ttft_p95 <= MAX_TTFT_P95_SEC:
-            errors.append("report.json must record ttft_p95_sec within (0, 20.0]")
+            errors.append(f"report.json must record ttft_p95_sec within (0, {MAX_TTFT_P95_SEC}]")
         c1_tps = _as_finite_float(report.get("c1_output_tps"))
         if c1_tps is None or c1_tps < MIN_C1_TPS:
-            errors.append("report.json must record c1_output_tps >= 80.0")
+            errors.append(f"report.json must record c1_output_tps >= {MIN_C1_TPS}")
         qdev = report.get("quality_dev")
         q_pass = _as_finite_float(qdev.get("pass_rate")) if isinstance(qdev, dict) else None
-        if q_pass is None or q_pass < MIN_QUALITY_PASS_RATE:
-            errors.append("report.json must record quality_dev.pass_rate >= 0.85")
+        if q_pass is None or not MIN_QUALITY_PASS_RATE <= q_pass <= 1.0:
+            errors.append(f"report.json must record quality_dev.pass_rate in [{MIN_QUALITY_PASS_RATE}, 1.0]")
         if report.get("cached_tokens") != 0 or isinstance(report.get("cached_tokens"), bool):
             errors.append("report.json must record cached_tokens == 0")
         ready_sec = _as_finite_float(report.get("cold_start_ready_sec"))
         if ready_sec is None or not 0 < ready_sec <= MAX_COLD_START_READY_SEC:
-            errors.append("report.json must record cold_start_ready_sec within (0, 600]")
+            errors.append(f"report.json must record cold_start_ready_sec within (0, {MAX_COLD_START_READY_SEC}]")
         tps_per_gpu = _as_finite_float(report.get("tps_per_gpu"))
         if tps_per_gpu is None or tps_per_gpu <= 0:
             errors.append("report.json must record positive tps_per_gpu")

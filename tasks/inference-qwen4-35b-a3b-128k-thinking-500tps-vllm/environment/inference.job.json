@@ -2,11 +2,11 @@
   "spec": {
     "schema": "envloop.job/v2",
     "type": "inference",
-    "name": "cookbook-qwen4-35b-a3b-128k-thinking-1000tps",
+    "name": "cookbook-qwen4-35b-a3b-128k-thinking-500tps",
     "runner": "envloop/bash@RUNNER_FULL_COMMIT",
     "recipe": "envloop/inference-qwen4-35b-a3b-vllm@RECIPE_INDEX_SHA256",
     "resources": {
-      "gpus": 4,
+      "gpus": 2,
       "gpu_type": "H100",
       "cpus": 16,
       "memory_mb": 196608,
@@ -20,11 +20,11 @@
       "model_download_source": "huggingface",
       "prefetch_base_model": true,
       "max_model_len": 131072,
-      "tensor_parallel_size": 4,
+      "tensor_parallel_size": 2,
       "data_parallel_size": 1
     },
     "budget": {
-      "max_cost_usd": 12
+      "max_cost_usd": 10
     }
   }
 }
