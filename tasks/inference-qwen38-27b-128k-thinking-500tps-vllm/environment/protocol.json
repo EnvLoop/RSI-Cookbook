@@ -48,10 +48,11 @@
     "direction": "maximize"
   },
   "hard_gates": {
+    "throughput_per_gpu_dollar_min": 32.0,
     "c16_decode_output_tps_min": 500.0,
-    "c16_aggregate_input_tps_min": 30000.0,
+    "c16_aggregate_input_tps_min": 16000.0,
     "c16_stability_min_to_mean_ratio": 0.90,
-    "ttft_p95_sec_max": 60.0,
+    "ttft_p95_sec_max": 100.0,
     "c1_decode_output_tps_min": 60.0,
     "quality_dev_min_pass_rate": 0.85,
     "require_zero_quality_regression": true,
@@ -66,7 +67,7 @@
       "repetitions": {"C16": 1},
       "quality_mini_items": 5,
       "total_requests": 23,
-      "target_cost_usd_max": 5.0,
+      "target_cost_usd_max": 3.0,
       "promotion_rule": "c16_decode_rep1 >= max(best_c16_decode_min * 1.10, 450.0) or baseline"
     },
     "stage2_full_frozen_eval": {
@@ -94,12 +95,12 @@
     }
   },
   "budget_policy": {
-    "total_budget_usd": 150.0,
-    "gpu_budget_usd": 130.0,
-    "agent_token_budget_usd": 20.0,
-    "max_iter_cost_usd": 30.0,
+    "total_budget_usd": 75.0,
+    "gpu_budget_usd": 60.0,
+    "agent_token_budget_usd": 15.0,
+    "max_iter_cost_usd": 15.0,
     "total_wall_clock_sec": 14400,
-    "per_iter_timeout_sec": 3000,
+    "per_iter_timeout_sec": 3600,
     "inference_job_max_wall_sec": 2700,
     "inference_job_idle_stop_sec": 300,
     "parallel_fast_probe_beam": 2,
@@ -107,7 +108,7 @@
     "require_post_threshold_ablation": true
   },
   "hardware_envelope": {
-    "max_gpus": 4,
+    "max_gpus": 2,
     "allowed_gpu_types": ["H100"],
     "max_replicas": 1
   }
