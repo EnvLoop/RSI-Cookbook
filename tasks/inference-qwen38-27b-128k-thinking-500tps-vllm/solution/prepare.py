@@ -15,7 +15,7 @@ BASE_RECIPE = "envloop/inference-qwen38-27b-vllm@7742edd7574f26d5fe8bac2d9c4108d
 
 
 def build_recipe_config() -> dict[str, Any]:
-    """Return the reference 4x H100 128K + Thinking + Cold-Prefix vLLM config."""
+    """Return the reference 2x H100 128K + Thinking + Cold-Prefix vLLM config."""
     return {
         "schema": "rsi-cookbook.vllm-serving-config/v2",
         "task": TASK_NAME,
@@ -25,14 +25,14 @@ def build_recipe_config() -> dict[str, Any]:
         "dtype": "bfloat16",
         "model_download_source": "huggingface",
         "prefetch_base_model": True,
-        "tensor_parallel_size": 4,
+        "tensor_parallel_size": 2,
         "data_parallel_size": 1,
         "max_model_len": 131072,
         "max_num_batched_tokens": 65536,
         "gpu_memory_utilization": 0.94,
         "engine_args": {
             "enforce_eager": False,
-            "max_num_seqs": 64,
+            "max_num_seqs": 32,
             "max_num_batched_tokens": 65536,
             "quantization": "fp8",
             "kv_cache_dtype": "fp8",
@@ -102,7 +102,7 @@ def main() -> None:
                     "model": MODEL_ID,
                     "revision": MODEL_REVISION,
                     "base_recipe": BASE_RECIPE,
-                    "hardware_envelope": {"max_gpus": 4, "allowed_gpu_types": ["H100"], "max_replicas": 1},
+                    "hardware_envelope": {"max_gpus": 2, "allowed_gpu_types": ["H100"], "max_replicas": 1},
                     "context_window": 131072,
                     "thinking": True,
                     "cold_prefix": True,
@@ -111,21 +111,22 @@ def main() -> None:
                         "secondary_efficiency_metric": "tps_per_gpu",
                     },
                     "hard_gates": {
+                        "throughput_per_gpu_dollar_min": 32.0,
                         "c16_decode_output_tps_min": 500.0,
-                        "c16_aggregate_input_tps_min": 30000.0,
+                        "c16_aggregate_input_tps_min": 16000.0,
                         "c16_stability_min_to_mean_ratio": 0.90,
-                        "ttft_p95_sec_max": 60.0,
+                        "ttft_p95_sec_max": 100.0,
                         "c1_decode_output_tps_min": 60.0,
                         "quality_dev_min_pass_rate": 0.85,
                         "cold_start_ready_sec_max": 1200,
                     },
                     "budget_policy": {
-                        "total_budget_usd": 150.0,
-                        "gpu_budget_usd": 130.0,
-                        "agent_token_budget_usd": 20.0,
-                        "max_iter_cost_usd": 30.0,
+                        "total_budget_usd": 75.0,
+                        "gpu_budget_usd": 60.0,
+                        "agent_token_budget_usd": 15.0,
+                        "max_iter_cost_usd": 15.0,
                         "total_wall_clock_sec": 14400,
-                        "per_iter_timeout_sec": 3000,
+                        "per_iter_timeout_sec": 3600,
                         "inference_job_max_wall_sec": 2700,
                     },
                     "prior_64k_reference": {
