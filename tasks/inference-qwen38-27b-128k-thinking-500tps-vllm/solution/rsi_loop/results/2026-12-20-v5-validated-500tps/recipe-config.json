@@ -1,0 +1,29 @@
+{
+  "model": "Qwen/Qwen3.8-27B",
+  "revision": "37561816e66b5b9153b1b64c10968c18c1e6f4a0",
+  "max_model_len": 131072,
+  "tensor_parallel_size": 4,
+  "data_parallel_size": 1,
+  "gpu_memory_utilization": 0.94,
+  "engine_args": {
+    "enforce_eager": false,
+    "max_num_seqs": 32,
+    "enable_prefix_caching": false,
+    "enable_chunked_prefill": true,
+    "async_scheduling": true,
+    "disable_log_requests": true,
+    "quantization": "fp8",
+    "kv_cache_dtype": "fp8",
+    "reasoning_parser": "qwen3",
+    "seed": 17,
+    "generation_config": "vllm",
+    "language_model_only": true,
+    "gdn_prefill_backend": "flashinfer",
+    "max_num_batched_tokens": 131072,
+    "data_parallel_size": 1,
+    "speculative_config": {
+      "method": "mtp",
+      "num_speculative_tokens": 3
+    }
+  }
+}

@@ -1,0 +1,167 @@
+{
+  "aggregate_output_tps_c16_min": 1016.915905584505,
+  "budget_compliance": {
+    "cost": {
+      "agent_token_spend_usd": "unverified not itemized in EnvLoop job billing",
+      "inference_job_lifetime_sec": 2614.233,
+      "inference_job_ttl_limit_sec": 2700,
+      "iteration_bench_sandbox_usd": 0.050201,
+      "iteration_inference_gpu_usd": 22.1498,
+      "iteration_total_job_spend_usd": 22.200001,
+      "loop_gpu_budget_usd": 130.0,
+      "loop_total_budget_usd": 150.0,
+      "max_iter_cost_usd": 30.0,
+      "within_inference_ttl": true,
+      "within_iter_cap": true
+    },
+    "wall_time": {
+      "cleanup_completed_at": "2026-12-20T03:14:35.291Z",
+      "iteration_elapsed_sec": 3720.099,
+      "iteration_started_at": "2026-12-20T02:12:35.192Z",
+      "note": "Cost caps respected and inference job lifetime within 2700s; iteration wall time exceeded the 3000s guardrail due to ~1184s cold start and bench submission/auth retries.",
+      "overrun_sec": 720.099,
+      "per_iteration_limit_sec": 3000,
+      "within_per_iteration_limit": false
+    }
+  },
+  "c16_aggregate_input_tps_min": 34031.678118290205,
+  "c16_decode_output_tps_min": 1079.725752217223,
+  "c16_stability_ratio": 0.9882687081842555,
+  "c1_decode_output_tps": 439.9404182361712,
+  "cached_tokens": 0,
+  "cold_start_ready_sec": 1184.0,
+  "gate_checks": {
+    "c16_aggregate_input_tps_min": {
+      "pass": true,
+      "value": 34031.678118290205
+    },
+    "c16_decode_output_tps_min": {
+      "pass": true,
+      "value": 1079.725752217223
+    },
+    "c16_stability_ratio": {
+      "pass": true,
+      "value": 0.9882687081842555
+    },
+    "c1_decode_output_tps": {
+      "pass": true,
+      "value": 439.9404182361712
+    },
+    "cold_prefix_zero_cached_tokens": {
+      "pass": true,
+      "value": 0
+    },
+    "cold_start_ready_sec": {
+      "pass": true,
+      "value": 1184.0
+    },
+    "http_failures": {
+      "pass": true,
+      "value": 0
+    },
+    "quality_integrity": {
+      "pass": true,
+      "value": {
+        "all_content_nonempty": true,
+        "all_finish_reason_stop": true,
+        "all_reasoning_observable": true
+      }
+    },
+    "quality_pass_rate": {
+      "pass": true,
+      "value": 0.95
+    },
+    "ttft_p95_sec": {
+      "pass": true,
+      "value": 45.75525208829998
+    }
+  },
+  "gpu_hourly_usd": 7.82,
+  "gpus": 4,
+  "http_failures": 0,
+  "perf": {
+    "all_completion_tokens_4096": true,
+    "all_content_nonempty": false,
+    "all_finish_reason_length": true,
+    "all_prompt_tokens_present": true,
+    "all_reasoning_observable": true,
+    "completion_tokens_max": 4096,
+    "completion_tokens_min": 4096,
+    "finish_reason": "length",
+    "ignore_eos": true,
+    "max_tokens": 4096,
+    "min_tokens": 4096,
+    "success": 62,
+    "total": 62
+  },
+  "protocol_version": "0.3.0",
+  "quality_dev": {
+    "all_content_nonempty": true,
+    "all_finish_reason_stop": true,
+    "all_reasoning_observable": true,
+    "by_family": {
+      "arithmetic": {
+        "items": 4,
+        "pass_rate": 1.0,
+        "passed": 4
+      },
+      "code": {
+        "items": 4,
+        "pass_rate": 1.0,
+        "passed": 4
+      },
+      "extraction_json": {
+        "items": 4,
+        "pass_rate": 0.75,
+        "passed": 3
+      },
+      "instructions": {
+        "items": 4,
+        "pass_rate": 1.0,
+        "passed": 4
+      },
+      "reasoning": {
+        "items": 4,
+        "pass_rate": 1.0,
+        "passed": 4
+      }
+    },
+    "by_language": {
+      "EN": {
+        "items": 10,
+        "pass_rate": 1.0,
+        "passed": 10
+      },
+      "ZH": {
+        "items": 10,
+        "pass_rate": 0.9,
+        "passed": 9
+      }
+    },
+    "failures": [
+      {
+        "completion_tokens": 325,
+        "family": "extraction_json",
+        "finish_reason": "stop",
+        "item_id": "q12",
+        "language": "ZH",
+        "passed": false,
+        "success": true
+      }
+    ],
+    "ignore_eos": false,
+    "items": 20,
+    "max_tokens": 8192,
+    "pass_rate": 0.95,
+    "passed": 19,
+    "total": 20
+  },
+  "requests_total": 84,
+  "schema": "rsi-cookbook.serving-protocol/v2",
+  "stage": "full",
+  "status": "succeeded",
+  "task": "envloop/inference-qwen38-27b-128k-thinking-500tps-vllm",
+  "throughput_per_gpu_dollar": 34.51808670771173,
+  "tps_per_gpu": 269.9314380543058,
+  "ttft_p95_sec": 45.75525208829998
+}
