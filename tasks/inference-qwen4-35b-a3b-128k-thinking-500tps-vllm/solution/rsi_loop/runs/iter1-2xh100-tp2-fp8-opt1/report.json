@@ -1,0 +1,136 @@
+{
+  "task": "envloop/inference-qwen4-35b-a3b-128k-thinking-500tps-vllm",
+  "mode": "measured_live",
+  "status": "succeeded",
+  "evaluation_status": "completed_gates_failed",
+  "decision": "reject",
+  "model": "Qwen/Qwen4-35B-A3B",
+  "revision": "849378c8db0d4537b7c6731738147378729d8920",
+  "hardware": {
+    "gpus": 2,
+    "gpu_type": "H100",
+    "replicas": 1,
+    "tensor_parallel_size": null,
+    "data_parallel_size": null
+  },
+  "context_window": 131072,
+  "thinking": true,
+  "cold_prefix": true,
+  "primary_metric": "throughput_per_gpu_dollar",
+  "aggregate_output_tps_c16_min": 499.6035501367247,
+  "aggregate_output_tps_c16_reps": [
+    544.4955683270557,
+    499.6035501367247,
+    507.9658144203666
+  ],
+  "c16_mean": 517.354977628049,
+  "c16_stability_ratio": 0.9656881092113766,
+  "c16_wall_sec": [
+    35.177513122558594,
+    34.33522439002991,
+    34.39010953903198
+  ],
+  "ttft_p95_sec": 27.602790355682373,
+  "c1_output_tps": 205.1250075532819,
+  "c4_output_tps": 412.37158527802796,
+  "cached_tokens": 0,
+  "cached_tokens_unreported_requests": 100,
+  "cached_tokens_note": "Server ran enable_prefix_caching=false; when streaming usage omits prompt_tokens_details the bench reports cached_tokens_total as 0.",
+  "cold_start_ready_sec": 692.240583,
+  "cold_start_note": "REPLICA_REQUESTED (2026-12-20T03:13:37.181828Z) to first READY (2026-12-20T03:25:09.422411Z) of the inference Job.",
+  "quality_dev": {
+    "passed": 20,
+    "total": 20,
+    "pass_rate": 1.0,
+    "failed_families": [],
+    "zero_regression_vs_baseline": "unverified: baseline was not measured on the frozen eval within budget"
+  },
+  "long_context": {
+    "requests": 48,
+    "answer_ok": 48,
+    "finish_stop": 48,
+    "reasoning_observed": 48,
+    "nonempty_final": 48,
+    "prompt_tokens_min": 65730,
+    "prompt_tokens_max": 123235,
+    "mean_completion_tokens": 1120.3541666666667,
+    "errors": []
+  },
+  "unique_nonces": true,
+  "unique_prompt_sha256": true,
+  "total_requests": 102,
+  "tps_per_gpu": 249.80177506836236,
+  "gpu_hourly_usd": 7.79,
+  "throughput_per_gpu_dollar": 32.066980111471416,
+  "gate_checks": {
+    "aggregate_output_tps_c16_min": {
+      "threshold": ">= 500.0",
+      "value": 499.6035501367247,
+      "pass": false
+    },
+    "c16_stability_ratio": {
+      "threshold": "in [0.90, 1.0]",
+      "value": 0.9656881092113766,
+      "pass": true
+    },
+    "ttft_p95_sec": {
+      "threshold": "<= 40.0",
+      "value": 27.602790355682373,
+      "pass": true
+    },
+    "c1_output_tps": {
+      "threshold": ">= 80.0",
+      "value": 205.1250075532819,
+      "pass": true
+    },
+    "quality_dev_pass_rate": {
+      "threshold": ">= 0.85",
+      "value": 1.0,
+      "pass": true
+    },
+    "cached_tokens": {
+      "threshold": "== 0",
+      "value": 0,
+      "pass": true
+    },
+    "cold_start_ready_sec": {
+      "threshold": "<= 1200",
+      "value": 692.240583,
+      "pass": true
+    }
+  },
+  "gates_passed": false,
+  "gate_failures": [
+    "aggregate_output_tps_c16_min: 499.6035501367247 not >= 500.0"
+  ],
+  "jobs": {
+    "inference_job_id": "job_01MA8Q18W05D7EBBPC5QF3NA22",
+    "bench_job_id": "job_01MA8R04AXBAT04P9JHTYK1CNW",
+    "fast_probe_bench_job_id": "job_01MA8QSFJ2MBVP1EYN0R381BP9"
+  },
+  "budget_policy": {
+    "total_budget_usd": 40.0,
+    "gpu_budget_usd": 30.0,
+    "max_iter_cost_usd": 10.0,
+    "inference_job_max_wall_sec": 2400
+  },
+  "recipe": "envloop://recipes/rsi-agent/qwen4-35b-a3b-128k-thinking-vllm@207e2f83cbc6efbee59a731ae48b157926cd322e54e672c2c253d24b4b25958a",
+  "budget_compliance": {
+    "inference_job_cost_usd": 6.422076,
+    "fast_probe_bench_cost_usd": 0.0128,
+    "full_bench_cost_usd": 0.0424,
+    "total_iteration_cost_usd": 9.630945,
+    "iteration_cap_usd": 10.0,
+    "total_budget_usd": 40.0,
+    "inference_job_max_wall_sec": 2400,
+    "inference_job_runtime_sec": 1483,
+    "earlier_cancelled_inference_job_cost_usd": 3.124736,
+    "one_gpu_probe_cost_usd": 0.028933
+  },
+  "cleanup": {
+    "inference_job_final_status": "cancelled",
+    "service_status": "DELETED",
+    "cleanup_confirmed": true,
+    "stopped_at": "2026-12-20T03:39:01.300715Z"
+  }
+}
