@@ -5,8 +5,8 @@ artifacts = [
 
 [task]
 name = "envloop/inference-qwen4-35b-a3b-128k-thinking-500tps-vllm"
-version = "0.2.0"
-description = "Optimize Qwen4-35B-A3B vLLM serving on up to 2x H100 (80 GB) under 128K context, explicit thinking, and strict cold-prefix anti-cache rules to maximize throughput per GPU dollar while meeting C16 >= 500 TPS, latency SLO, stability, and quality gates."
+version = "0.3.0"
+description = "Optimize Qwen4-35B-A3B vLLM serving on up to 2x H100 (80 GB) under 128K context, explicit thinking, and strict cold-prefix anti-cache rules to maximize throughput per GPU dollar (>= 64.0) while meeting C16 >= 500 TPS, latency SLO, stability, and quality gates."
 authors = [
   { name = "EnvLoop" },
 ]

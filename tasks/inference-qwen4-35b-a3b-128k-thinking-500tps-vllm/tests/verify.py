@@ -14,6 +14,7 @@ NONCE_PREFIX_RE = re.compile(r"^[0-9a-f]{32}\s+REQUEST-NONCE\s+[0-9a-f]{32}\b")
 ALLOWED_GPU_TYPES = {"H100"}
 MAX_GPUS = 2
 MIN_MEMORY_MB = 131072
+MIN_THROUGHPUT_PER_GPU_DOLLAR = 64.0
 MIN_C16_TPS = 500.0
 MIN_STABILITY_RATIO = 0.90
 MAX_TTFT_P95_SEC = 40.0
@@ -137,6 +138,11 @@ def evaluate(output_dir: Path) -> tuple[int, list[str]]:
         if not isinstance(gates, dict):
             errors.append("protocol.json must declare hard_gates")
         else:
+            eff_gate = _as_finite_float(gates.get("throughput_per_gpu_dollar_min"))
+            if eff_gate is None or eff_gate < MIN_THROUGHPUT_PER_GPU_DOLLAR:
+                errors.append(
+                    f"protocol.json hard_gates.throughput_per_gpu_dollar_min must be >= {MIN_THROUGHPUT_PER_GPU_DOLLAR}"
+                )
             c16_gate = _as_finite_float(gates.get("aggregate_output_tps_c16_min"))
             if c16_gate is None or c16_gate < MIN_C16_TPS:
                 errors.append(f"protocol.json hard_gates.aggregate_output_tps_c16_min must be >= {MIN_C16_TPS}")
@@ -246,8 +252,10 @@ def evaluate(output_dir: Path) -> tuple[int, list[str]]:
         if tps_per_gpu is None or tps_per_gpu <= 0:
             errors.append("report.json must record positive tps_per_gpu")
         tps_per_dollar = _as_finite_float(report.get("throughput_per_gpu_dollar"))
-        if tps_per_dollar is None or tps_per_dollar <= 0:
-            errors.append("report.json must record positive throughput_per_gpu_dollar")
+        if tps_per_dollar is None or tps_per_dollar < MIN_THROUGHPUT_PER_GPU_DOLLAR:
+            errors.append(
+                f"report.json must record throughput_per_gpu_dollar >= {MIN_THROUGHPUT_PER_GPU_DOLLAR}"
+            )
 
     return (1 if not errors else 0), errors
 

@@ -2,7 +2,7 @@
 
 ## Objective
 
-Evolve `Qwen/Qwen4-35B-A3B` (pinned revision `849378c8db0d4537b7c6731738147378729d8920`) vLLM serving starting from `envloop/inference-qwen4-35b-a3b-vllm` on `H100` (80 GB VRAM, single replica, `1..2` GPUs, `>= 128 GiB` host RAM) to **maximize cost efficiency (`throughput_per_gpu_dollar`, secondary `tps_per_gpu`)** while satisfying all production constraints below.
+Evolve `Qwen/Qwen4-35B-A3B` (pinned revision `849378c8db0d4537b7c6731738147378729d8920`) vLLM serving starting from `envloop/inference-qwen4-35b-a3b-vllm` on `H100` (80 GB VRAM, single replica, `1..2` GPUs, `>= 128 GiB` host RAM) to **maximize cost efficiency (`throughput_per_gpu_dollar`, acceptance `>= 64.0`; secondary `tps_per_gpu`)** while satisfying all production constraints below.
 
 > **Model footprint note**: `Qwen/Qwen4-35B-A3B` contains approximately 57B total parameters (~35B MoE with 3B active parameters plus ~22B Engram ngram embeddings). Keep at least `128 GiB` host memory (`memory_mb >= 131072`; template requests `192 GiB` / `196608`) when Engram CPU offload is enabled, and size parallelism, precision, and Engram placement within the `1..2 × H100` (80 GB) hardware envelope.
 
@@ -19,6 +19,7 @@ A candidate configuration is accepted only if **all** gates pass simultaneously:
 
 | Gate | Threshold |
 | --- | --- |
+| Cost efficiency (`throughput_per_gpu_dollar`) | `>= 64.0` TPS / ($/hr) (primary RSI acceptance target) |
 | Throughput floor (`aggregate_output_tps_c16_min`) | `>= 500.0` TPS (min across 3 consecutive C16 reps) |
 | Stability (`c16_min / c16_mean`) | `>= 0.90` (within `[0.90, 1.0]`) |
 | Prefill / latency SLO (`ttft_p95_sec`) | `<= 40.0` s |
