@@ -1,0 +1,26 @@
+{
+  "spec": {
+    "schema": "envloop.job/v2",
+    "type": "bench",
+    "name": "cookbook-qwen38-128k-thinking-bench",
+    "runner": "envloop/bash@ea5ba0c6d840267c82c06dbf0111a6a6a6c405a7",
+    "recipe": "research/qwen38-128k-thinking-bench@7fd120909f8c069037bc27098df3358e5096db19af218c7c377a4e42b1b76fd6",
+    "resources": {
+      "gpus": 0,
+      "cpus": 4,
+      "memory_mb": 8192,
+      "storage_mb": 20480
+    },
+    "params": {
+      "endpoint": "https://api.envloop.ai/api/v1/jobs/INFERENCE_JOB_ID/inference/chat/completions",
+      "model": "YOUR_WORKSPACE_ID/cookbook-qwen38-128k-thinking-500tps",
+      "stage": "full",
+      "mode": "dev",
+      "ready_timeout_sec": 900,
+      "timeout_seconds": 2700
+    },
+    "budget": {
+      "max_cost_usd": 10
+    }
+  }
+}

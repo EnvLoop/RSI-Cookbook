@@ -1,0 +1,16 @@
+{
+  "model": "YOUR_WORKSPACE_ID/cookbook-qwen38-128k-thinking-500tps",
+  "messages": [
+    {
+      "role": "user",
+      "content": "0123456789abcdef0123456789abcdef REQUEST-NONCE fedcba9876543210fedcba9876543210\nReply with OK."
+    }
+  ],
+  "temperature": 0,
+  "seed": 17,
+  "max_tokens": 16,
+  "stream": false,
+  "chat_template_kwargs": {
+    "enable_thinking": true
+  }
+}
