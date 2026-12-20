@@ -1,0 +1,10 @@
+[assets]
+bash_runner = "envloop/bash@bbffa52d07d411d5872a37bf3e5d77518fbe18a5"
+harbor_runner = "envloop/harbor@bbffa52d07d411d5872a37bf3e5d77518fbe18a5"
+envloop_recipe_commit = "a2025d82787f44b71d19afe6cb8c9553ba6b033e"
+data_prepare_recipe = "envloop/sandbox-tb21-sft-data-prepare"
+train_recipe = "envloop/train-qwen38-27b-full-sft-swift"
+inference_recipe = "envloop/inference-qwen38-27b-64k-thinking-vllm-rsi-20261216"
+benchmark_dataset = "envloop://datasets/envloop/terminal-bench-2-1@1.1.1"
+model = "Qwen/Qwen3.8-27B"
+model_revision = "37561816e66b5b9153b1b64c10968c18c1e6f4a0"
