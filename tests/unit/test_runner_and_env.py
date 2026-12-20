@@ -24,6 +24,7 @@ ALL_TASK_SLUGS = [
     "sandbox-sft-data-process",
     "train-qwen35-0-8b-lora-sft-swift",
     "train-qwen38-27b-caxworld-lora-sft-swift-vllm",
+    "train-qwen38-27b-tb21-full-sft-swift-vllm",
     "train-qwen4-35b-a3b-lora-sft-swift-vllm",
 ]
 ORACLE_TASK_SLUGS = [

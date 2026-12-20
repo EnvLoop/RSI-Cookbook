@@ -1,0 +1,59 @@
+schema_version = "1.4"
+artifacts = [
+  { source = "/output", destination = "tb21-full-sft" },
+]
+
+[task]
+name = "envloop/train-qwen38-27b-tb21-full-sft-swift-vllm"
+version = "0.1.0"
+description = "Curate contamination-free open-source terminal trajectories, train Qwen3.8-27B with single-node 8xH200 FSDP2 full-parameter SFT, and evaluate Base vs Candidate on Terminal-Bench 2.1 via vLLM and Harbor."
+authors = [
+  { name = "EnvLoop" },
+]
+keywords = ["rsi", "terminal-bench", "tb2.1", "qwen3.8-27b", "full-sft", "swift", "fsdp2", "vllm", "harbor"]
+
+[metadata]
+difficulty = "hard"
+taxonomy = ["code/shell/terminal-agent"]
+rsi_domain = "ai-model"
+
+[environment]
+os = "linux"
+cpus = 2
+memory_mb = 4096
+storage_mb = 20480
+gpus = 0
+build_timeout_sec = 300.0
+network_mode = "public"
+
+[agent]
+timeout_sec = 7200.0
+
+[verifier]
+timeout_sec = 180.0
+environment_mode = "separate"
+
+[rsi_loop]
+schema_version = "rsi-loop.task/v1"
+job_types = ["sandbox", "train", "inference", "bench"]
+runner = "envloop/bash"
+recipes = [
+  "envloop/sandbox-tb21-sft-data-prepare",
+  "envloop/train-qwen38-27b-full-sft-swift",
+  "envloop/inference-qwen38-27b-64k-thinking-vllm-rsi-20261216",
+]
+spec_templates = [
+  "environment/assets.toml",
+  "environment/data-recipe.example.toml",
+]
+
+[rsi_loop.compute]
+cpus = 64
+memory_mb = 524288
+storage_mb = 524288
+gpus = 8
+gpu_types = ["H200", "H100"]
+
+[rsi_loop.budget]
+deadline_sec = 86400
+max_cost_usd = 3300.0

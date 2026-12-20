@@ -1,0 +1,41 @@
+# Round-1 RSI-tunable data recipe for Qwen3.8-27B Terminal-Bench 2.1 SFT.
+# Never add Terminal-Bench 1.0/2.0 rollout datasets; dedup_ngram >= 13 is mandatory.
+
+target_samples = 10000
+eval_ratio = 0.02
+seed = 17
+min_turns = 3
+max_turns = 60
+max_repeat_cmd = 3
+max_tool_error_ratio = 0.5
+max_length_tokens = 32768
+long_trace_min_tokens = 16384
+long_trace_upsample = 1.0
+target_scaffold = "openai_bash"
+thinking_policy = "require_valid"
+min_think_chars = 32
+tool_output_max_chars = 16000
+dedup_ngram = 13
+dedup_jaccard_threshold = 0.35
+require_verified_pass = true
+
+[[sources]]
+name = "openthoughts-agent-v1"
+hf_dataset = "open-thoughts/OpenThoughts-Agent-v1-SFT"
+split = "train"
+category = "terminal"
+weight = 0.60
+
+[[sources]]
+name = "swe-smith"
+hf_dataset = "SWE-bench/SWE-smith-trajectories"
+split = "train"
+category = "swe"
+weight = 0.25
+
+[[sources]]
+name = "r2e-gym"
+hf_dataset = "R2E-Gym/R2EGym-SFT-Trajectories"
+split = "train"
+category = "replay"
+weight = 0.15
