@@ -1,0 +1,101 @@
+{
+  "schema": "rsi-cookbook.loop-summary/v1",
+  "task": "envloop/inference-qwen4-35b-a3b-128k-thinking-1000tps-vllm",
+  "model": {
+    "id": "Qwen/Qwen4-35B-A3B",
+    "revision": "849378c8db0d4537b7c6731738147378729d8920"
+  },
+  "base_recipe": "envloop://recipes/envloop/inference-qwen4-35b-a3b-vllm@a40c67d0ef0339ba0226fa7ab10bf456b11b82cb57c9fa8b95050c6b4e2971c8",
+  "candidate_recipe": "envloop://recipes/rsi-agent/qwen4-35b-a3b-128k-thinking-vllm-v2@2d5feac32f31583f296d0593713868b5e4614836a5e2c369a59ccf4cf8d12a5e",
+  "bench_recipe": "envloop://recipes/rsi-agent/qwen4-35b-a3b-128k-thinking-bench@cb3832c17b1478f363ea765a7679d34f807f3f573264eff1cb463ebf96ebb314",
+  "runner": "envloop/bash@ea5ba0c6d840267c82c06dbf0111a6a6a6c405a7",
+  "engine_image": "ghcr.io/envloop/envhub-train-infer:py3.14-torch2.14.0-cu13.2-vllm0.36.0rc1.dev217-trl1.18.0-swift4.7.0.dev0-qwen4-20261217-beta1@sha256:4179e228a9da05ba2d40a332d117df3a16f38e8692124dcea7d553eb866d2b6c",
+  "hardware_best": {
+    "gpus": 2,
+    "gpu_type": "H100",
+    "replicas": 1,
+    "tensor_parallel_size": 2,
+    "data_parallel_size": 1
+  },
+  "context_window": 131072,
+  "thinking": true,
+  "cold_prefix": true,
+  "primary_metric": "throughput_per_gpu_dollar",
+  "objective_acceptance": 32.0,
+  "best_measured_throughput_per_gpu_dollar": 15.49108156437193,
+  "best_measured_tps_per_gpu": 120.67552538645734,
+  "acceptance_met": false,
+  "gates_passed": false,
+  "gates": {
+    "aggregate_output_tps_c16_min": {"threshold": ">= 1000.0", "measured": 241.35105077291468, "pass": false},
+    "c16_stability_ratio": {"threshold": ">= 0.90", "measured": 0.9356292972129233, "pass": true},
+    "ttft_p95_sec": {"threshold": "<= 20.0", "measured": 63.04190492630005, "pass": false},
+    "c1_output_tps": {"threshold": ">= 80.0", "measured": 123.7579173257353, "pass": true},
+    "quality_dev_pass_rate": {"threshold": ">= 0.85", "measured": 1.0, "passed": 20, "total": 20, "pass": true},
+    "long_context_answer_ok": {"requests": 48, "answer_ok": 48, "pass": true},
+    "cached_tokens": {"threshold": "== 0", "reported_total": 0, "unreported_requests": 100, "pass": "partial"},
+    "cold_start_ready_sec": {"threshold": "<= 600", "measured_allocation_to_ready": 1421.713165, "measured_running_to_ready": 1223.812165, "engine_boot_to_ready": 0.576411, "pass": false},
+    "hardware_envelope": {"pass": true, "note": "2x H100, single replica, memory_mb=196608"},
+    "zero_quality_regression_vs_baseline": {"pass": "unverified", "note": "baseline was not measured on the frozen eval within budget"}
+  },
+  "iterations": [
+    {
+      "iteration": 1,
+      "version": "v2",
+      "topology": "2x H100 (TP2, DP1)",
+      "summary": "vLLM 0.36 image + v2 recipe (FP8 weights/KV, triton GDN prefill, MTP-3, Engram cpu_offload, enable_prefix_caching=false) on 2x H100 TP2; full 102-request frozen evaluation completed; throughput/TTFT/cold-start gates failed",
+      "aggregate_output_tps_c16_min": 241.35105077291468,
+      "aggregate_output_tps_c16_reps": [286.0139924532967, 241.35105077291468, 246.502507176039],
+      "c16_mean": 257.95585013408345,
+      "c16_stability_ratio": 0.9356292972129233,
+      "c16_wall_sec": [76.27249217033386, 74.2984127998352, 72.80656170845032],
+      "ttft_p95_sec": 63.04190492630005,
+      "c1_output_tps": 123.7579173257353,
+      "c4_output_tps": 202.09128505167104,
+      "quality_dev": {"passed": 20, "total": 20, "pass_rate": 1.0},
+      "long_context": {"requests": 48, "answer_ok": 48, "finish_stop": 48, "reasoning_observed": 48, "nonempty_final": 48},
+      "cached_tokens_total": 0,
+      "cached_tokens_unreported_requests": 100,
+      "unique_nonces": true,
+      "unique_prompt_sha256": true,
+      "http_failures": 0,
+      "cold_start_ready_sec": 1421.713165,
+      "cold_start_running_to_ready_sec": 1223.812165,
+      "tps_per_gpu": 120.67552538645734,
+      "throughput_per_gpu_dollar": 15.49108156437193,
+      "decision": "reject",
+      "spend_usd": 21.757009
+    }
+  ],
+  "topology_attempts": [
+    {"topology": "4x H100 SXM TP4", "attempts": 2, "outcome": "provider launch rejected (REPLICA_SUBMIT_FAILED; non-NVSwitch H100 excluded for TP>=4)", "cost_usd": 0.0},
+    {"topology": "4x H100 TP2 DP2", "attempts": 1, "outcome": "reached READY in ~18.4 min running; auto-stopped at $12 budget cap before bench", "cost_usd": 12.424574},
+    {"topology": "2x H100 TP2 v2", "attempts": 1, "outcome": "provisioning timeout (~36.7 min from REPLICA_REQUESTED); $0 billed", "cost_usd": 0.0},
+    {"topology": "2x H100 TP2 v2 retry", "attempts": 1, "outcome": "reached READY; full 102-request bench completed; stopped after scoring with cleanup confirmed", "cost_usd": 9.255368},
+    {"topology": "2x H100 TP2 v2 hedge", "attempts": 1, "outcome": "cancelled before READY; cleanup confirmed", "cost_usd": 0.0},
+    {"topology": "frozen full benchmark", "attempts": 1, "outcome": "completed; reward.txt = 0.241351 (min C16 TPS / 1000)", "cost_usd": 0.077067}
+  ],
+  "budget_usd": {
+    "protocol_total_budget_usd": 60.0,
+    "protocol_gpu_budget_usd": 50.0,
+    "protocol_max_iter_cost_usd": 12.0,
+    "recorded_gpu_spend_usd": 21.757009,
+    "within_total_budget_usd": true,
+    "within_max_iter_cost_usd": false,
+    "notes": [
+      "The 4x H100 TP2 DP2 probe was auto-stopped at the $12 cap with a final metered cost of $12.424574.",
+      "The scored 2x inference job was billable for 2138 s (> protocol inference_job_max_wall_sec 1200) to finish the full evaluation, then stopped immediately.",
+      "Stage 1 fast_probe was skipped to avoid a second cold start."
+    ]
+  },
+  "cleanup": {
+    "all_inference_jobs_cleanup_confirmed": true,
+    "active_gpu_jobs_remaining": 0
+  },
+  "unverified": [
+    "zero_regression_vs_baseline: baseline recipe not measured on the frozen eval within budget",
+    "cached_tokens per request: 100/100 measured requests omitted prompt_tokens_details; server prefix caching was disabled",
+    "no post-threshold ablation was run because the candidate did not clear the threshold",
+    "local tests/verify.py reward = 0 due to the three honestly failed hard gates; all schema/invariant checks passed"
+  ]
+}

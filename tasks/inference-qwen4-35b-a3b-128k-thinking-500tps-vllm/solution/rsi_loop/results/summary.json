@@ -1,0 +1,91 @@
+{
+  "schema": "rsi-cookbook.loop-summary/v1",
+  "task": "envloop/inference-qwen4-35b-a3b-128k-thinking-500tps-vllm",
+  "loop": "qwen4-35b-a3b-128k-500tps",
+  "iteration": 1,
+  "decision": "reject",
+  "model": {
+    "id": "Qwen/Qwen4-35B-A3B",
+    "revision": "849378c8db0d4537b7c6731738147378729d8920"
+  },
+  "base_recipe": "envloop://recipes/envloop/inference-qwen4-35b-a3b-vllm@a40c67d0ef0339ba0226fa7ab10bf456b11b82cb57c9fa8b95050c6b4e2971c8",
+  "candidate_recipe": "envloop://recipes/rsi-agent/qwen4-35b-a3b-128k-thinking-vllm@207e2f83cbc6efbee59a731ae48b157926cd322e54e672c2c253d24b4b25958a",
+  "bench_recipe": "envloop://recipes/rsi-agent/qwen4-35b-a3b-128k-thinking-bench@cb3832c17b1478f363ea765a7679d34f807f3f573264eff1cb463ebf96ebb314",
+  "runner": "envloop/bash@ea5ba0c6d840267c82c06dbf0111a6a6a6c405a7",
+  "engine_image": "ghcr.io/envloop/envhub-train-infer:py3.14-torch2.14.0-cu13.2-vllm0.36.0rc1.dev217-trl1.18.0-swift4.7.0.dev0-qwen4-20261217-beta1@sha256:4179e228a9da05ba2d40a332d117df3a16f38e8692124dcea7d553eb866d2b6c",
+  "hardware": {
+    "gpus": 2,
+    "gpu_type": "H100",
+    "replicas": 1,
+    "tensor_parallel_size": 2,
+    "data_parallel_size": 1,
+    "memory_mb": 196608,
+    "storage_mb": 262144
+  },
+  "context_window": 131072,
+  "thinking": true,
+  "cold_prefix": true,
+  "primary_metric": "throughput_per_gpu_dollar",
+  "objective_acceptance": 32.0,
+  "throughput_per_gpu_dollar": 32.066980111471416,
+  "tps_per_gpu": 249.80177506836236,
+  "acceptance_met": true,
+  "gates_passed": false,
+  "gate_failures": ["aggregate_output_tps_c16_min 499.6035501367247 < 500.0"],
+  "gates": {
+    "aggregate_output_tps_c16_min": {"threshold": ">= 500.0", "measured": 499.6035501367247, "pass": false},
+    "c16_stability_ratio": {"threshold": "in [0.90, 1.0]", "measured": 0.9656881092113766, "pass": true},
+    "ttft_p95_sec": {"threshold": "<= 40.0", "measured": 27.602790355682373, "pass": true},
+    "c1_output_tps": {"threshold": ">= 80.0", "measured": 205.1250075532819, "pass": true},
+    "quality_dev_pass_rate": {"threshold": ">= 0.85", "measured": 1.0, "passed": 20, "total": 20, "pass": true},
+    "long_context_exact_answer": {"requests": 48, "answer_ok": 48, "pass": true},
+    "cached_tokens": {"threshold": "== 0", "reported_total": 0, "unreported_requests": 100, "pass": true},
+    "cold_start_ready_sec": {"threshold": "<= 1200", "measured": 692.240583, "pass": true},
+    "hardware_envelope": {"pass": true, "note": "2x H100, single replica, memory_mb=196608"},
+    "zero_quality_regression_vs_baseline": {"pass": "unverified", "note": "baseline was not measured on the frozen eval within budget"}
+  },
+  "c16": {
+    "aggregate_output_tps_c16_reps": [544.4955683270557, 499.6035501367247, 507.9658144203666],
+    "c16_mean": 517.354977628049,
+    "c16_wall_sec": [35.177513122558594, 34.33522439002991, 34.39010953903198]
+  },
+  "c4_output_tps": 412.37158527802796,
+  "fast_probe": {
+    "bench_job_id": "job_01MA8QSFJ2MBVP1EYN0R381BP9",
+    "trial_id": "trial_01MA8QSHS4EE2H4S659Y35KBNM",
+    "aggregate_output_tps_c16_min": 523.4903628409169,
+    "ttft_p95_sec": 30.672510147094727,
+    "quality_dev": {"passed": 5, "total": 5, "pass_rate": 1.0},
+    "promotion_bar": 450.0,
+    "promoted": true
+  },
+  "jobs": {
+    "inference_job_id": "job_01MA8Q18W05D7EBBPC5QF3NA22",
+    "fast_probe_bench_job_id": "job_01MA8QSFJ2MBVP1EYN0R381BP9",
+    "full_bench_job_id": "job_01MA8R04AXBAT04P9JHTYK1CNW"
+  },
+  "spend_usd": {
+    "inference_job": 6.422076,
+    "earlier_cancelled_inference_job": 3.124736,
+    "one_gpu_probe_job": 0.028933,
+    "fast_probe_bench": 0.0128,
+    "full_bench": 0.0424,
+    "total_iteration": 9.630945,
+    "iteration_cap": 10.0,
+    "total_budget": 40.0
+  },
+  "cleanup": {
+    "inference_job_final_status": "cancelled",
+    "service_status": "DELETED",
+    "cleanup_confirmed": true,
+    "stopped_at": "2026-12-20T03:39:01.300715Z",
+    "active_gpu_jobs_remaining": 0
+  },
+  "sources": [
+    "instruction.md",
+    "environment/protocol.json",
+    "tests/verify.py",
+    "https://arxiv.org/abs/2612.17856",
+    "https://docs.envloop.ai"
+  ]
+}

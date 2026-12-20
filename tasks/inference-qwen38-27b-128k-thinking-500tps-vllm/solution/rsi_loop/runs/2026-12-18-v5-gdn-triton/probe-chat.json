@@ -1,0 +1,13 @@
+{
+  "model": "Qwen/Qwen3.8-27B",
+  "temperature": 0,
+  "chat_template_kwargs": {
+    "enable_thinking": true
+  },
+  "messages": [
+    {
+      "role": "user",
+      "content": "19b47a5250401f7d325d153c5fb1319a REQUEST-NONCE 19b47a5250401f7d325d153c5fb1319a\nReply with the single word READY."
+    }
+  ]
+}

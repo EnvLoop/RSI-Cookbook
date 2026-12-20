@@ -1,0 +1,31 @@
+{
+  "spec": {
+    "schema": "envloop.job/v2",
+    "type": "inference",
+    "name": "cookbook-qwen38-128k-thinking-500tps",
+    "runner": "envloop/bash@ea5ba0c6d840267c82c06dbf0111a6a6a6c405a7",
+    "recipe": "research/inference-qwen38-27b-128k-thinking-vllm@6a45e8afb81eb09a00036a69b716bfebe27b313605313cece38c6a5c68896b11",
+    "resources": {
+      "gpus": 4,
+      "gpu_type": "H100",
+      "cpus": 16,
+      "memory_mb": 65536,
+      "storage_mb": 102400
+    },
+    "scaling": {
+      "min_replicas": 1,
+      "max_replicas": 1
+    },
+    "params": {
+      "model_download_source": "huggingface",
+      "prefetch_base_model": true,
+      "max_model_len": 131072,
+      "tensor_parallel_size": 4,
+      "data_parallel_size": 1,
+      "timeout_seconds": 2700
+    },
+    "budget": {
+      "max_cost_usd": 30
+    }
+  }
+}
