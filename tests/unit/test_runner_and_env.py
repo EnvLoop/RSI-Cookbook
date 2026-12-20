@@ -397,15 +397,20 @@ def test_qwen38_128k_verifier_enforces_split_gates_and_rejects_bypasses(tmp_path
     assert ok["passed"] is True, ok
 
     mutations: list[tuple[str, str, Any]] = [
+        ("gpus_over_2", "inference.job.json", lambda d: d["spec"]["resources"].update({"gpus": 4})),
         ("max_replicas_gt_1", "inference.job.json", lambda d: d["spec"]["scaling"].update({"max_replicas": 2})),
-        ("budget_over_30", "inference.job.json", lambda d: d["spec"]["budget"].update({"max_cost_usd": 31})),
+        ("budget_over_15", "inference.job.json", lambda d: d["spec"]["budget"].update({"max_cost_usd": 16})),
         ("bool_gpus", "inference.job.json", lambda d: d["spec"]["resources"].update({"gpus": True})),
+        ("protocol_gpus_over_2", "protocol.json", lambda d: d["hardware_envelope"].update({"max_gpus": 4})),
+        ("protocol_total_budget_over_75", "protocol.json", lambda d: d["budget_policy"].update({"total_budget_usd": 76.0})),
+        ("protocol_efficiency_below_32", "protocol.json", lambda d: d["hard_gates"].update({"throughput_per_gpu_dollar_min": 31.9})),
         ("perf_no_ignore_eos", "protocol.json", lambda d: d["perf_policy"].update({"ignore_eos": False})),
         ("quality_ignore_eos", "protocol.json", lambda d: d["quality_policy"].update({"ignore_eos": True})),
+        ("efficiency_below_32", "report.json", lambda d: d.update({"throughput_per_gpu_dollar": 31.9})),
         ("decode_below_500", "report.json", lambda d: d.update({"c16_decode_output_tps_min": 499.9})),
-        ("input_below_30k", "report.json", lambda d: d.update({"c16_aggregate_input_tps_min": 29999.0})),
+        ("input_below_16k", "report.json", lambda d: d.update({"c16_aggregate_input_tps_min": 15999.0})),
         ("stability_over_1", "report.json", lambda d: d.update({"c16_stability_ratio": 1.05})),
-        ("ttft_over_60", "report.json", lambda d: d.update({"ttft_p95_sec": 60.5})),
+        ("ttft_over_100", "report.json", lambda d: d.update({"ttft_p95_sec": 100.5})),
         ("cold_start_over_1200", "report.json", lambda d: d.update({"cold_start_ready_sec": 1201})),
         ("cached_nonzero", "report.json", lambda d: d.update({"cached_tokens": 1})),
         ("cached_bool_false", "report.json", lambda d: d.update({"cached_tokens": False})),

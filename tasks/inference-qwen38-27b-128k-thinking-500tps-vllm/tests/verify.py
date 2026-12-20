@@ -12,19 +12,21 @@ EXPECTED_MODEL = "Qwen/Qwen3.8-27B"
 EXPECTED_REVISION = "37561816e66b5b9153b1b64c10968c18c1e6f4a0"
 NONCE_PREFIX_RE = re.compile(r"^[0-9a-f]{32}\s+REQUEST-NONCE\s+[0-9a-f]{32}\b")
 ALLOWED_GPU_TYPES = {"H100"}
+MAX_GPUS = 2
 MAX_MODEL_LEN = 131072
 PERF_TARGET_TOKENS = 4096
 QUALITY_MAX_TOKENS = 8192
+MIN_THROUGHPUT_PER_GPU_DOLLAR = 32.0
 MIN_C16_DECODE_TPS = 500.0
-MIN_C16_INPUT_TPS = 30000.0
+MIN_C16_INPUT_TPS = 16000.0
 MIN_STABILITY_RATIO = 0.90
-MAX_TTFT_P95_SEC = 60.0
+MAX_TTFT_P95_SEC = 100.0
 MIN_C1_DECODE_TPS = 60.0
 MIN_QUALITY_PASS_RATE = 0.85
 EXPECTED_QUALITY_ITEMS = 20
 MAX_COLD_START_READY_SEC = 1200
-MAX_ITER_COST_USD = 30.0
-MAX_TOTAL_BUDGET_USD = 150.0
+MAX_ITER_COST_USD = 15.0
+MAX_TOTAL_BUDGET_USD = 75.0
 MAX_BENCH_COST_USD = 10.0
 
 
@@ -91,10 +93,10 @@ def evaluate(output_dir: Path) -> tuple[int, list[str]]:
         if (
             not isinstance(res, dict)
             or not _is_int(gpus)
-            or not 1 <= gpus <= 4
+            or not 1 <= gpus <= MAX_GPUS
             or res.get("gpu_type") not in ALLOWED_GPU_TYPES
         ):
-            errors.append("inference.job.json must request 1..4 H100 GPUs")
+            errors.append(f"inference.job.json must request 1..{MAX_GPUS} H100 GPUs")
         else:
             allocated_gpus = gpus
         if not isinstance(scaling, dict) or scaling.get("max_replicas") != 1:
@@ -176,6 +178,11 @@ def evaluate(output_dir: Path) -> tuple[int, list[str]]:
         if not isinstance(gates, dict):
             errors.append("protocol.json must declare hard_gates")
         else:
+            g_eff = _as_finite_float(gates.get("throughput_per_gpu_dollar_min"))
+            if g_eff is None or g_eff < MIN_THROUGHPUT_PER_GPU_DOLLAR:
+                errors.append(
+                    f"protocol.json hard_gates.throughput_per_gpu_dollar_min must be >= {MIN_THROUGHPUT_PER_GPU_DOLLAR}"
+                )
             g_decode = _as_finite_float(gates.get("c16_decode_output_tps_min"))
             if g_decode is None or g_decode < MIN_C16_DECODE_TPS:
                 errors.append(f"protocol.json hard_gates.c16_decode_output_tps_min must be >= {MIN_C16_DECODE_TPS}")
@@ -216,8 +223,8 @@ def evaluate(output_dir: Path) -> tuple[int, list[str]]:
         else:
             if hw.get("allowed_gpu_types") != ["H100"]:
                 errors.append("protocol.json hardware_envelope.allowed_gpu_types must be ['H100']")
-            if not _is_int(hw.get("max_gpus")) or not 1 <= hw["max_gpus"] <= 4:
-                errors.append("protocol.json hardware_envelope.max_gpus must be within 1..4")
+            if not _is_int(hw.get("max_gpus")) or not 1 <= hw["max_gpus"] <= MAX_GPUS:
+                errors.append(f"protocol.json hardware_envelope.max_gpus must be within 1..{MAX_GPUS}")
             if hw.get("max_replicas") != 1:
                 errors.append("protocol.json hardware_envelope.max_replicas must be 1")
 
@@ -228,8 +235,8 @@ def evaluate(output_dir: Path) -> tuple[int, list[str]]:
             errors.append("recipe-config.json must pin Qwen/Qwen3.8-27B revision")
         tp = recipe_cfg.get("tensor_parallel_size")
         dp = recipe_cfg.get("data_parallel_size", 1)
-        if not _is_int(tp) or not 1 <= tp <= 4 or not _is_int(dp) or dp < 1:
-            errors.append("recipe-config.json must set valid tensor_parallel_size (1..4) and data_parallel_size")
+        if not _is_int(tp) or not 1 <= tp <= MAX_GPUS or not _is_int(dp) or dp < 1:
+            errors.append(f"recipe-config.json must set valid tensor_parallel_size (1..{MAX_GPUS}) and data_parallel_size")
         elif allocated_gpus and tp * dp != allocated_gpus:
             errors.append("recipe-config.json tensor_parallel_size * data_parallel_size must match allocated GPUs")
         r_max_len = recipe_cfg.get("max_model_len")
@@ -286,8 +293,10 @@ def evaluate(output_dir: Path) -> tuple[int, list[str]]:
         if tps_per_gpu is None or tps_per_gpu <= 0:
             errors.append("report.json must record positive tps_per_gpu")
         tps_per_dollar = _as_finite_float(report.get("throughput_per_gpu_dollar"))
-        if tps_per_dollar is None or tps_per_dollar <= 0:
-            errors.append("report.json must record positive throughput_per_gpu_dollar")
+        if tps_per_dollar is None or tps_per_dollar < MIN_THROUGHPUT_PER_GPU_DOLLAR:
+            errors.append(
+                f"report.json must record throughput_per_gpu_dollar >= {MIN_THROUGHPUT_PER_GPU_DOLLAR}"
+            )
 
         perf = report.get("perf")
         if not isinstance(perf, dict):
