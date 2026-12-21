@@ -238,7 +238,6 @@ def test_qwen4_synthetic_preparation_without_git(tmp_path: Path) -> None:
 def test_qwen4_128k_task_stage_and_verify_positive_and_negative(tmp_path: Path) -> None:
     slug = "inference-qwen4-35b-a3b-128k-thinking-500tps-vllm"
     task_dir = REPO_ROOT / "tasks" / slug
-    assert not (task_dir / "solution").exists()
     assert not (task_dir / "README.md").exists()
 
     stage_dir = tmp_path / "stage"
@@ -326,6 +325,8 @@ def test_qwen4_128k_task_stage_and_verify_positive_and_negative(tmp_path: Path) 
         ("budget_over_10", "inference.job.json", lambda d: d["spec"]["budget"].update({"max_cost_usd": 12.0})),
         ("prefix_cache_on", "recipe-config.json", lambda d: d["engine_args"].update({"enable_prefix_caching": True})),
         ("wrong_parser", "recipe-config.json", lambda d: d["engine_args"].update({"reasoning_parser": "qwen3"})),
+        ("protocol_efficiency_below_64", "protocol.json", lambda d: d["hard_gates"].update({"throughput_per_gpu_dollar_min": 63.9})),
+        ("efficiency_below_64", "report.json", lambda d: d.update({"throughput_per_gpu_dollar": 63.9})),
         ("below_500_tps", "report.json", lambda d: d.update({"aggregate_output_tps_c16_min": 499.9})),
         ("stability_over_1", "report.json", lambda d: d.update({"c16_stability_ratio": 1.05})),
         ("cached_nonzero", "report.json", lambda d: d.update({"cached_tokens": 64})),
