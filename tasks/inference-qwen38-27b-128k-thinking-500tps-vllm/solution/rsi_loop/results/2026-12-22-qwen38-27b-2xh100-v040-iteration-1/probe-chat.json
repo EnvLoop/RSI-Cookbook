@@ -1,0 +1,13 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "30d086dcf6063235a36f96f1d173ff49 REQUEST-NONCE e18ac498c051ece73c1127eb26028791\nReply with a short explanation of why 17 * 23 = 391, then state the answer."
+    }
+  ],
+  "max_tokens": 1024,
+  "temperature": 0,
+  "chat_template_kwargs": {
+    "enable_thinking": true
+  }
+}
