@@ -1,0 +1,27 @@
+{
+  "spec": {
+    "schema": "envloop.job/v2",
+    "type": "bench",
+    "name": "cookbook-qwen38-128k-thinking-bench",
+    "runner": "envloop/bash@949df2eb4db763199f1d9c8d5722a2df01d93f52",
+    "recipe": "research/qwen38-128k-thinking-bench@cc3007f87ff2f9963bc2d7ec0402c60119bea8dbb3a56c43628474ee58c085fb",
+    "profile": "research/qwen38-128k-thinking-bench-auth@v12",
+    "resources": {
+      "gpus": 0,
+      "cpus": 4,
+      "memory_mb": 8192,
+      "storage_mb": 20480
+    },
+    "params": {
+      "endpoint": "https://YOUR_ENVLOOP_ORIGIN/api/v1/jobs/INFERENCE_JOB_ID/inference/chat/completions",
+      "model": "YOUR_WORKSPACE_ID/cookbook-qwen38-128k-thinking-500tps",
+      "stage": "full_frozen_eval",
+      "mode": "dev",
+      "bench_gpus": 2,
+      "gpu_hourly_usd": 7.79
+    },
+    "budget": {
+      "max_cost_usd": 2
+    }
+  }
+}

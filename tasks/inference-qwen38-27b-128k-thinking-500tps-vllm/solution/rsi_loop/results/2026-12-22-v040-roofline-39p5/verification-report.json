@@ -1,0 +1,6 @@
+{
+  "task": "envloop/inference-qwen38-27b-128k-thinking-500tps-vllm",
+  "status": "completed",
+  "reward": 1,
+  "errors": []
+}
