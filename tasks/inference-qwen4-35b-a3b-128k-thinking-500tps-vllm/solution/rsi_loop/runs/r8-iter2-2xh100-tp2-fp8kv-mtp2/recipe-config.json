@@ -1,0 +1,63 @@
+{
+  "schema": "rsi-cookbook.vllm-serving-config/v2",
+  "task": "envloop/inference-qwen4-35b-a3b-128k-thinking-500tps-vllm",
+  "base_recipe": "envloop/inference-qwen4-35b-a3b-vllm@bbee6eb593a8571e082b5cfced850253f666c07b426c88b655a43330fadffbe4",
+  "candidate_recipe": "envloop://recipes/rsi-agent/qwen4-35b-a3b-128k-thinking-vllm@c72adc185b0842b96548b8082e92c43a373c09b34426de23a65e7e92d85503b2",
+  "model": "Qwen/Qwen4-35B-A3B",
+  "revision": "849378c8db0d4537b7c6731738147378729d8920",
+  "dtype": "bfloat16",
+  "model_download_source": "huggingface",
+  "prefetch_base_model": true,
+  "image": "ghcr.io/envloop/envhub-train-infer:py3.14-torch2.14.0-cu13.2-vllm0.36.0rc1.dev217-trl1.18.0-swift4.7.0.dev0-qwen4-20261217-beta1@sha256:4179e228a9da05ba2d40a332d117df3a16f38e8692124dcea7d553eb866d2b6c",
+  "gpus": 2,
+  "gpu_type": "H100",
+  "tensor_parallel_size": 2,
+  "data_parallel_size": 1,
+  "max_model_len": 131072,
+  "max_num_batched_tokens": 131072,
+  "max_num_seqs": 64,
+  "gpu_memory_utilization": 0.94,
+  "kv_cache_dtype": "fp8",
+  "engine_args": {
+    "enforce_eager": false,
+    "max_num_seqs": 64,
+    "max_num_batched_tokens": 131072,
+    "quantization": "fp8_per_block",
+    "kv_cache_dtype": "fp8",
+    "language_model_only": true,
+    "gdn_prefill_backend": "flashinfer",
+    "moe_backend": "flashinfer_cutlass",
+    "linear_backend": "cutlass",
+    "enable_prefix_caching": false,
+    "enable_chunked_prefill": true,
+    "async_scheduling": true,
+    "disable_log_requests": true,
+    "reasoning_parser": "qwen4",
+    "tokenizer_mode": "qwen4",
+    "trust_remote_code": true,
+    "seed": 17,
+    "generation_config": "vllm",
+    "speculative_config": {
+      "method": "mtp",
+      "num_speculative_tokens": 2,
+      "index_share_for_mtp_iteration": true
+    },
+    "engram_config": {
+      "cpu_offload": true
+    },
+    "attention_config": {
+      "indexer_kv_dtype": "fp8"
+    },
+    "compilation_config": {
+      "mode": 0,
+      "cudagraph_mode": "FULL_DECODE_ONLY"
+    }
+  },
+  "extra_engine_flags": [
+    "--attention-config {\"indexer_kv_dtype\": \"fp8\"}",
+    "--compilation-config {\"mode\": 0, \"cudagraph_mode\": \"FULL_DECODE_ONLY\"}"
+  ],
+  "job_param_overrides": {
+    "max_num_batched_tokens": "recipe default 32768 overridden to 131072 via Inference Job params.max_num_batched_tokens (iteration 2)"
+  }
+}

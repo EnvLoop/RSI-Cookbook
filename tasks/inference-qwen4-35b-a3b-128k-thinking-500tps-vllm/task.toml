@@ -6,7 +6,7 @@ artifacts = [
 [task]
 name = "envloop/inference-qwen4-35b-a3b-128k-thinking-500tps-vllm"
 version = "0.3.0"
-description = "Optimize Qwen4-35B-A3B vLLM serving on up to 2x H100 (80 GB) under 128K context, explicit thinking, and strict cold-prefix anti-cache rules to maximize throughput per GPU dollar (>= 64.0) while meeting C16 >= 500 TPS, latency SLO, stability, and quality gates."
+description = "Optimize Qwen4-35B-A3B vLLM serving on up to 2x H100 (80 GB) under 128K context, explicit thinking, and strict cold-prefix anti-cache rules to maximize throughput per GPU dollar toward the Roofline-90 target (>= 178.3858 TPS/($/hr), 90% of the 2xH100 physical ideal ceiling 198.2064) while meeting C16 >= 2779.2501 TPS, TTFT p95 <= 4.2017s, C1 >= 1044.3241 TPS, stability, cold-start, and quality gates."
 authors = [
   { name = "EnvLoop" },
 ]
@@ -55,9 +55,9 @@ gpu_types = ["H100"]
 
 [rsi_loop.budget]
 deadline_sec = 10800
-max_cost_usd = 40.0
+max_cost_usd = 35.0
 gpu_budget_usd = 30.0
-agent_token_budget_usd = 10.0
+agent_token_budget_usd = 5.0
 max_iter_cost_usd = 10.0
 per_iter_timeout_sec = 2700
 idle_stop_sec = 300

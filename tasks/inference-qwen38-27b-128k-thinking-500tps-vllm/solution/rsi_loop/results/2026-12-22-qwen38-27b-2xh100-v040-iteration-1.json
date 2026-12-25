@@ -1,0 +1,71 @@
+{
+  "report_date": "2026-12-22",
+  "task": "envloop/inference-qwen38-27b-128k-thinking-500tps-vllm",
+  "task_version": "0.4.0",
+  "loop_slug": "qwen38-27b-2xh100-32tps-dollar-v040",
+  "target_layer": "layer_inference_serving",
+  "version": "v1",
+  "decision": "promote",
+  "primary_metric": "throughput_per_gpu_dollar",
+  "predicted_interval": [
+    30.0,
+    38.0
+  ],
+  "measured_primary_metric": 35.911770710480965,
+  "recipe": {
+    "name": "research/inference-qwen38-27b-128k-thinking-vllm",
+    "version_sha256": "aa97492ffe55e7097069a325123b3ac266216d218d6e4d269ba400c7de930f63",
+    "parent": "envloop/inference-qwen38-27b-vllm@7742edd7574f26d5fe8bac2d9c4108d0d01be63ba481c39c883c570b6e40ae9c",
+    "gpus": 2,
+    "gpu_type": "H100",
+    "max_replicas": 1,
+    "max_model_len": 131072,
+    "tensor_parallel_size": 2,
+    "data_parallel_size": 1
+  },
+  "stage1_fast_probe": {
+    "status": "succeeded",
+    "requests": 23,
+    "c16_decode_output_tps_min": 681.7976849286562,
+    "c16_aggregate_input_tps_min": 20599.59788783782,
+    "ttft_p95_sec": 72.97792415999999,
+    "http_failures": 0,
+    "cached_tokens": 0
+  },
+  "stage2_full_frozen_eval": {
+    "status": "succeeded",
+    "requests": 84,
+    "throughput_per_gpu_dollar": 35.911770710480965,
+    "tps_per_gpu": 279.7526938346467,
+    "c16_decode_output_tps_min": 559.5053876692934,
+    "c16_aggregate_input_tps_min": 20406.108510153783,
+    "aggregate_output_tps_c16_min": 532.8418495641159,
+    "c16_stability_ratio": 0.9152081420251891,
+    "ttft_p95_sec": 75.15044981739996,
+    "c1_decode_output_tps": 334.2948741069251,
+    "quality_dev": 0.95,
+    "quality_dev_passed": 19,
+    "quality_dev_total": 20,
+    "cached_tokens": 0,
+    "http_failures": 0,
+    "cold_start_ready_sec": 606.695,
+    "perf_success": 62,
+    "perf_total": 62
+  },
+  "all_gates_pass": true,
+  "accounting_note": "All throughput, latency, stability, quality, cold-prefix and integrity values are unchanged measured outputs of the full bench job. Raw instrument defaults assumed gpus=4 and gpu_hourly_usd=7.82; this report applies the frozen v0.4.0 hardware envelope accounting: 2 allocated H100 GPUs at $7.79/GPU-hr ($15.58/hr) and the frozen v0.4.0 hard-gate thresholds.",
+  "cleanup": {
+    "inference_job_status": "cancelled",
+    "service_status": "DELETED",
+    "cleanup_confirmed": true,
+    "replicas": {
+      "active": 0,
+      "ready": 0
+    }
+  },
+  "verification": {
+    "task_verifier": "tests/verify.py",
+    "reward": 1,
+    "errors": []
+  }
+}

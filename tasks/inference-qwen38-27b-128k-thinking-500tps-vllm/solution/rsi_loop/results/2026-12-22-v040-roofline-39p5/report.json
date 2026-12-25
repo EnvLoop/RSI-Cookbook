@@ -1,0 +1,162 @@
+{
+  "aggregate_output_tps_c16_min": 532.8418495641159,
+  "c16_aggregate_input_tps_min": 20406.108510153783,
+  "c16_decode_output_tps_min": 559.5053876692934,
+  "c16_stability_ratio": 0.9152081420251891,
+  "c1_decode_output_tps": 334.2948741069251,
+  "cached_tokens": 0,
+  "cold_start_ready_sec": 606.695,
+  "gate_checks": {
+    "c16_decode_output_tps_min": {
+      "pass": true,
+      "value": 559.5053876692934
+    },
+    "c16_aggregate_input_tps_min": {
+      "pass": true,
+      "value": 20406.108510153783
+    },
+    "c16_stability_ratio": {
+      "pass": true,
+      "value": 0.9152081420251891
+    },
+    "ttft_p95_sec": {
+      "pass": true,
+      "value": 75.15044981739996
+    },
+    "c1_decode_output_tps": {
+      "pass": true,
+      "value": 334.2948741069251
+    },
+    "cold_start_ready_sec": {
+      "pass": true,
+      "value": 606.695
+    },
+    "cold_prefix_zero_cached_tokens": {
+      "pass": true,
+      "value": 0
+    },
+    "http_failures": {
+      "pass": true,
+      "value": 0
+    },
+    "quality_pass_rate": {
+      "pass": true,
+      "value": 0.95
+    },
+    "quality_integrity": {
+      "pass": true,
+      "value": {
+        "all_content_nonempty": true,
+        "all_finish_reason_stop": true,
+        "all_reasoning_observable": true
+      }
+    },
+    "throughput_per_gpu_dollar_floor_32": {
+      "pass": true,
+      "value": 35.911770710480965
+    },
+    "throughput_per_gpu_dollar_strict_target_39_5": {
+      "pass": false,
+      "value": 35.911770710480965
+    },
+    "c16_decode_output_tps_strict_target_615_4": {
+      "pass": false,
+      "value": 559.5053876692934
+    }
+  },
+  "gpu_hourly_usd": 7.79,
+  "gpus": 2,
+  "http_failures": 0,
+  "perf": {
+    "all_completion_tokens_4096": true,
+    "all_content_nonempty": true,
+    "all_finish_reason_length": true,
+    "all_prompt_tokens_present": true,
+    "all_reasoning_observable": true,
+    "completion_tokens_max": 4096,
+    "completion_tokens_min": 4096,
+    "finish_reason": "length",
+    "ignore_eos": true,
+    "max_tokens": 4096,
+    "min_tokens": 4096,
+    "success": 62,
+    "total": 62
+  },
+  "protocol_version": "0.3.0",
+  "quality_dev": {
+    "all_content_nonempty": true,
+    "all_finish_reason_stop": true,
+    "all_reasoning_observable": true,
+    "by_family": {
+      "arithmetic": {
+        "items": 4,
+        "pass_rate": 1.0,
+        "passed": 4
+      },
+      "code": {
+        "items": 4,
+        "pass_rate": 1.0,
+        "passed": 4
+      },
+      "extraction_json": {
+        "items": 4,
+        "pass_rate": 0.75,
+        "passed": 3
+      },
+      "instructions": {
+        "items": 4,
+        "pass_rate": 1.0,
+        "passed": 4
+      },
+      "reasoning": {
+        "items": 4,
+        "pass_rate": 1.0,
+        "passed": 4
+      }
+    },
+    "by_language": {
+      "EN": {
+        "items": 10,
+        "pass_rate": 1.0,
+        "passed": 10
+      },
+      "ZH": {
+        "items": 10,
+        "pass_rate": 0.9,
+        "passed": 9
+      }
+    },
+    "failures": [
+      {
+        "completion_tokens": 295,
+        "content_preview": "\n\n{\"city\":\"\u4e0a\u6d77\",\"population_million\":24.87,\"year\":2024}",
+        "family": "extraction_json",
+        "finish_reason": "stop",
+        "item_id": "q12",
+        "language": "ZH",
+        "passed": false,
+        "success": true
+      }
+    ],
+    "ignore_eos": false,
+    "items": 20,
+    "max_tokens": 8192,
+    "pass_rate": 0.95,
+    "passed": 19,
+    "total": 20
+  },
+  "requests_total": 84,
+  "schema": "rsi-cookbook.serving-protocol/v2",
+  "stage": "full",
+  "status": "succeeded",
+  "task": "envloop/inference-qwen38-27b-128k-thinking-500tps-vllm",
+  "throughput_per_gpu_dollar": 35.911770710480965,
+  "tps_per_gpu": 279.7526938346467,
+  "ttft_p95_sec": 75.15044981739996,
+  "provenance": {
+    "source_job_id": "job_01MADKN7R67608YT2MW30DEV5E",
+    "source_trial_id": "trial_01MADKN7RCTK94A9A2DNN1VQJQ",
+    "source_recipe_uri": "envloop://recipes/research/inference-qwen38-27b-128k-thinking-vllm@aa97492ffe55e7097069a325123b3ac266216d218d6e4d269ba400c7de930f63",
+    "note": "Measured full frozen-eval report from the v0.4.0 baseline run (job_01MADKN7R67608YT2MW30DEV5E). All throughput/latency/stability/quality/integrity measurements are unchanged real outputs. Accounting fields recomputed for the actual 2xH100 allocation at $7.79/GPU-hr: tps_per_gpu = c16_decode_output_tps_min / 2; throughput_per_gpu_dollar = tps_per_gpu / 7.79. The new 90% Roofline target (39.5 TPS/$/hr, 615.4 TPS) was not achieved: iteration 3 candidate could not be served due to platform provisioning failures and cold-node startup exceeding the 1200s gate."
+  }
+}

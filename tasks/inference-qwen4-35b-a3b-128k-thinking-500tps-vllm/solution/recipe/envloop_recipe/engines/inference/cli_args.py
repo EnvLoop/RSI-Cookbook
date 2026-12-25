@@ -32,6 +32,10 @@ def _integer(value: object, label: str, maximum: int | None = None) -> int:
     return value
 
 
+def _compact_json(value: object) -> str:
+    return json.dumps(value, sort_keys=True, separators=(',', ':'))
+
+
 def engine_command(config: dict[str, Any]) -> list[str]:
     """Construct vLLM argv from a closed schema, never shell text or user URLs.
 
@@ -100,14 +104,17 @@ def engine_command(config: dict[str, Any]) -> list[str]:
                 'trust_remote_code'}
     integers = {'max_num_seqs', 'max_num_batched_tokens', 'seed', 'max_logprobs', 'kv_cache_memory_bytes'}
     enums = {'quantization': {'awq', 'gptq', 'fp8', 'fp8_per_tensor', 'fp8_per_block', 'online', 'compressed-tensors', 'bitsandbytes'},
-             'kv_cache_dtype': {'auto', 'fp8', 'fp8_e4m3', 'fp8_e5m2', 'nvfp4'},
+             'kv_cache_dtype': {'auto', 'fp8', 'fp8_e4m3', 'fp8_e5m2'},
              'generation_config': {'vllm'},
              'logprobs_mode': {'raw_logprobs'},
              'reasoning_parser': {'qwen3', 'qwen4', 'deepseek_r1', 'glm45', 'none'},
              'tool_call_parser': {'qwen3_coder', 'qwen4', 'glm45', 'glm47', 'hermes'},
              'tokenizer_mode': {'auto', 'qwen4'},
-             'gdn_prefill_backend': {'auto', 'triton', 'flashinfer', 'fla'}}
-    fixed = {'gpu_memory_utilization', 'speculative_config', 'image_per_prompt', 'engram_config'}
+             'gdn_prefill_backend': {'auto', 'triton', 'flashinfer', 'fla'},
+             'linear_backend': {'auto', 'cutlass', 'deep_gemm', 'flashinfer'},
+             'moe_backend': {'auto', 'triton', 'deep_gemm', 'flashinfer_cutlass', 'flashinfer', 'cutlass'}}
+    fixed = {'gpu_memory_utilization', 'speculative_config', 'image_per_prompt', 'engram_config',
+             'attention_config', 'compilation_config'}
     if not isinstance(extras, dict) or extras.keys() - (booleans | integers | enums.keys() | fixed):
         raise ValueError('Unsupported engine_args')
     for key, value in sorted(extras.items()):
@@ -129,22 +136,39 @@ def engine_command(config: dict[str, Any]) -> list[str]:
         elif key == 'image_per_prompt':
             count = _integer(value, key, maximum=MAX_VLLM_IMAGES)
             limits = {'video': 0} if count == MAX_VLLM_IMAGES else {'image': count, 'video': 0}
-            argv += ['--limit-mm-per-prompt', json.dumps(limits, separators=(',', ':')),
+            argv += ['--limit-mm-per-prompt', _compact_json(limits),
                      '--mm-processor-kwargs', '{"size":{"shortest_edge":65536,"longest_edge":1048576}}']
         elif key == 'engram_config':
             if (not isinstance(value, dict) or set(value) != {'cpu_offload'}
                     or type(value['cpu_offload']) is not bool):
                 raise ValueError('Only explicit Engram CPU offload is supported')
-            argv += [flag, json.dumps(value, sort_keys=True, separators=(',', ':'))]
+            argv += [flag, _compact_json(value)]
         elif key == 'speculative_config':
-            allowed = {'method', 'num_speculative_tokens', 'index_share_for_mtp_iteration'}
             if (not isinstance(value, dict) or not {'method', 'num_speculative_tokens'} <= value.keys()
-                    or value.keys() - allowed or value['method'] != 'mtp'):
+                    or value.keys() - {'method', 'num_speculative_tokens', 'index_share_for_mtp_iteration'}
+                    or value['method'] != 'mtp'):
                 raise ValueError('Only fixed-model MTP speculation is supported')
             _integer(value['num_speculative_tokens'], 'num_speculative_tokens', maximum=16)
-            if 'index_share_for_mtp_iteration' in value and type(value['index_share_for_mtp_iteration']) is not bool:
+            if ('index_share_for_mtp_iteration' in value
+                    and type(value['index_share_for_mtp_iteration']) is not bool):
                 raise ValueError('Invalid index_share_for_mtp_iteration')
-            argv += [flag, json.dumps(value, sort_keys=True, separators=(',', ':'))]
+            argv += [flag, _compact_json(value)]
+        elif key == 'attention_config':
+            if (not isinstance(value, dict) or not value
+                    or value.keys() - {'indexer_kv_dtype'}
+                    or value.get('indexer_kv_dtype') not in ('auto', 'fp8', 'fp8_e4m3', 'fp8_e5m2')):
+                raise ValueError('Only indexer_kv_dtype attention config is supported')
+            argv += [flag, _compact_json(value)]
+        elif key == 'compilation_config':
+            if (not isinstance(value, dict) or not value
+                    or value.keys() - {'mode', 'cudagraph_mode'}):
+                raise ValueError('Only mode and cudagraph_mode compilation config are supported')
+            if 'mode' in value and (type(value['mode']) is not int or not 0 <= value['mode'] <= 3):
+                raise ValueError('Invalid compilation mode')
+            if ('cudagraph_mode' in value and value['cudagraph_mode'] not in
+                    ('NONE', 'FULL_DECODE_ONLY', 'FULL_AND_PIECEWISE', 'PIECEWISE')):
+                raise ValueError('Invalid cudagraph_mode')
+            argv += [flag, _compact_json(value)]
         elif key == 'gpu_memory_utilization':
             if type(value) not in (int, float) or not math.isfinite(value) or not 0 < value <= 1:
                 raise ValueError('Invalid engine GPU memory utilization')
