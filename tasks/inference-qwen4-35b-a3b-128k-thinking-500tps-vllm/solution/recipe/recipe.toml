@@ -16,7 +16,7 @@ operations = ["chat.completions"]
 
 [source]
 repository = "https://github.com/envloop-cookbook/RSI-Cookbook"
-paths = ["entrypoint.sh", "envloop_recipe"]
+paths = ["envloop_recipe/__init__.py", "envloop_recipe/engines", "envloop_recipe/recipes/inference/inference-qwen4-35b-a3b-vllm/examples"]
 
 [inputs.checkpoint]
 kind = "checkpoint"
@@ -36,13 +36,13 @@ dtype = { type = "string", default = "bfloat16", enum = ["bfloat16"], locked = t
 max_model_len = { type = "integer", default = 131072, minimum = 4096, maximum = 131072 }
 tensor_parallel_size = { type = "integer", default = 2, minimum = 1, maximum = 2 }
 data_parallel_size = { type = "integer", default = 1, minimum = 1, maximum = 2 }
-max_num_batched_tokens = { type = "integer", default = 131072, minimum = 4096, maximum = 131072 }
+max_num_batched_tokens = { type = "integer", default = 32768, minimum = 4096, maximum = 131072 }
 max_num_seqs = { type = "integer", default = 64, minimum = 1, maximum = 256 }
 enforce_eager = { type = "boolean", default = false }
 enable_chunked_prefill = { type = "boolean", default = true }
 enable_prefix_caching = { type = "boolean", default = false }
 async_scheduling = { type = "boolean", default = true }
-kv_cache_dtype = { type = "string", default = "fp8", enum = ["auto", "fp8", "fp8_e4m3", "fp8_e5m2", "nvfp4"] }
+kv_cache_dtype = { type = "string", default = "fp8", enum = ["auto", "fp8", "fp8_e4m3", "fp8_e5m2"] }
 gpu_memory_utilization = { type = "number", default = 0.94, minimum = 0.75, maximum = 0.95 }
 extensions = { type = "array", default = [], locked = true }
 max_lora_rank = { type = "integer", default = 16, enum = [8, 16, 32, 64] }
@@ -50,7 +50,7 @@ max_lora_rank = { type = "integer", default = 16, enum = [8, 16, 32, 64] }
 [params.engine_args]
 type = "object"
 locked = true
-default = { enforce_eager = false, max_num_seqs = 64, enable_prefix_caching = false, enable_chunked_prefill = true, async_scheduling = true, disable_log_requests = true, quantization = "fp8_per_tensor", kv_cache_dtype = "fp8", reasoning_parser = "qwen4", seed = 17, generation_config = "vllm", trust_remote_code = true, tokenizer_mode = "qwen4", language_model_only = true, gdn_prefill_backend = "triton", max_num_batched_tokens = 131072, speculative_config = { method = "mtp", num_speculative_tokens = 2, index_share_for_mtp_iteration = true }, engram_config = { cpu_offload = true } }
+default = { enforce_eager = false, max_num_seqs = 64, enable_prefix_caching = false, enable_chunked_prefill = true, async_scheduling = true, disable_log_requests = true, quantization = "fp8_per_block", kv_cache_dtype = "fp8", reasoning_parser = "qwen4", seed = 17, generation_config = "vllm", trust_remote_code = true, tokenizer_mode = "qwen4", language_model_only = true, gdn_prefill_backend = "flashinfer", max_num_batched_tokens = 32768, speculative_config = { method = "mtp", num_speculative_tokens = 2, index_share_for_mtp_iteration = true }, engram_config = { cpu_offload = true }, linear_backend = "cutlass", moe_backend = "flashinfer_cutlass", attention_config = { indexer_kv_dtype = "fp8" }, compilation_config = { mode = 0, cudagraph_mode = "FULL_DECODE_ONLY" } }
 
 [params.engine_args.properties.enforce_eager]
 type = "boolean"
@@ -105,3 +105,15 @@ type = "string"
 
 [params.engine_args.properties.max_num_batched_tokens]
 type = "integer"
+
+[params.engine_args.properties.linear_backend]
+type = "string"
+
+[params.engine_args.properties.moe_backend]
+type = "string"
+
+[params.engine_args.properties.attention_config]
+type = "object"
+
+[params.engine_args.properties.compilation_config]
+type = "object"

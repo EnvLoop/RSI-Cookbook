@@ -1,0 +1,11 @@
+{
+  "purpose": "Post-READY long-context warmup request to trigger shape-specific Triton/FlashInfer JIT outside the frozen bench window; no eval items used.",
+  "job_id": "job_01MAPCCWS8NCXPZZED33YMMFX1",
+  "sent_after_ready": "2026-12-25T10:46:01.649249+00:00",
+  "seconds": 3.52,
+  "prompt_tokens": 98371,
+  "completion_tokens": 32,
+  "finish_reason": "length",
+  "has_reasoning": true,
+  "has_content": false
+}
