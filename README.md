@@ -46,12 +46,19 @@ with Client.remote() as client:
 
 ### Tutorials
 
-New to EnvLoop? Start with [`tutorials/hello_envloop.py`](tutorials/hello_envloop.py), which publishes a minimal v3 Sandbox Recipe, submits a canonical `envloop.job/v2` Job, verifies resource cleanup, and streams runtime output:
+New to EnvLoop? Start with our introductory Python SDK tutorials:
 
-```bash
-uv run python tutorials/hello_envloop.py --plan   # offline request preview (no API call)
-uv run python tutorials/hello_envloop.py          # run live Sandbox Job
-```
+- **Sandbox Hello World** ([`tutorials/hello_envloop.py`](tutorials/hello_envloop.py)) — publishes a minimal v3 Sandbox Recipe, submits a canonical `envloop.job/v2` Job, verifies resource cleanup, and streams runtime output:
+  ```bash
+  uv run python tutorials/hello_envloop.py --plan   # offline request preview (no API call)
+  uv run python tutorials/hello_envloop.py          # run live Sandbox Job
+  ```
+- **Tinker-Compatible SFT Quickstart** ([`tutorials/tinker_sft_quickstart.py`](tutorials/tinker_sft_quickstart.py)) — demonstrates EnvLoop's Tinker-compatible Pig Latin LoRA SFT workflow (`forward_backward`, `optim_step`, `save_weights_for_sampler`, `sample`) through `client.tinker.service_client(...)` on `envloop_tinker` (self-hosted) or `native_tinker` (external Tinker-compatible passthrough); live runs require `envloop-cli[train]`:
+  ```bash
+  uv run python tutorials/tinker_sft_quickstart.py --plan                 # offline preview
+  python tutorials/tinker_sft_quickstart.py --backend envloop_tinker      # self-hosted Tinker-compatible backend
+  python tutorials/tinker_sft_quickstart.py --backend native_tinker       # external Tinker-compatible passthrough
+  ```
 
 See the [tutorials README](tutorials/README.md) for credential setup and walkthroughs.
 
