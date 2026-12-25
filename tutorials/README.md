@@ -40,3 +40,35 @@ uv run python tutorials/hello_envloop.py --message "Hello from my first EnvLoop 
 ```
 
 By default, [`hello_envloop.py`](hello_envloop.py) checks whether the minimal v3 Recipe in [`sandbox_hello_world/`](sandbox_hello_world/recipe.toml) (`cookbook/sandbox-hello-world`, hosted by `envloop/bash`) is already published in your project; if absent, it publishes the committed Recipe revision automatically via `client.recipes.create(...)`, resolves and submits the Sandbox Job via `client.jobs.submit_spec(...)`, waits for `cleanup=True`, and prints the echoed message from `client.jobs.logs(..., source="runtime")`.
+
+## 4. Run `tinker_sft_quickstart.py` (Tinker SFT Quickstart)
+
+[`tinker_sft_quickstart.py`](tinker_sft_quickstart.py) reproduces the official [Thinking Machines Tinker SFT Quickstart](https://tinker-docs.thinkingmachines.ai/tinker/quickstart/#supervised-fine-tuning-sft) (English → Pig Latin LoRA SFT) using the public EnvLoop Python SDK (`from envloop import Client` and `from envloop.tinker import types`) via `with client.tinker.service_client(...) as service:`.
+
+Preview the examples, hyperparameters, and backend routing offline (no API calls, no budget spent, and no `[train]` extra required):
+
+```bash
+uv run python tutorials/tinker_sft_quickstart.py --plan
+uv run python tutorials/tinker_sft_quickstart.py --plan --backend both
+```
+
+For live interactive Tinker training runs, install the optional `[train]` extra (`envloop-cli[train]`):
+
+```bash
+pip install "envloop-cli[train]"
+```
+
+Run against the managed Thinking Machines backend (`native_tinker`, default) or EnvLoop's self-hosted worker backend (`envloop_tinker`):
+
+```bash
+# Default: native_tinker (auto-selects a small ungated Qwen model from server capabilities)
+python tutorials/tinker_sft_quickstart.py --backend native_tinker
+
+# Self-hosted envloop_tinker backend (auto-selects envloop/tiny-gpt2 or first supported model)
+python tutorials/tinker_sft_quickstart.py --backend envloop_tinker --steps 3
+
+# Run both backends sequentially and write a sanitized JSON receipt under ignored outputs/
+python tutorials/tinker_sft_quickstart.py --backend both --steps 3 --output outputs/tinker_sft_receipt.json
+```
+
+During each live run, the script opens a managed Train Job via `client.tinker.service_client(...)`, formats the Pig Latin examples into shifted next-token `types.Datum` objects (prompt weights `0.0`, completion weights `1.0`), runs `forward_backward(..., "cross_entropy")` and `optim_step(types.AdamParams(...))` while logging per-step finite loss, snapshots sampler weights with `save_weights_for_sampler(...)`, samples `"English: coffee break\nPig Latin:"`, closes cleanly on context-manager exit, and verifies terminal Job status with `cleanup_confirmed=True`.
