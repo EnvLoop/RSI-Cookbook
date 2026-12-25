@@ -15,6 +15,12 @@ dependencies = [
     "envloop-cli[asset]>=2.43.0",
 ]
 
+[project.optional-dependencies]
+notebook = [
+    "jupyterlab>=4.7.0",
+    "ipykernel>=7.4.0",
+]
+
 [project.scripts]
 rsi-cookbook = "rsi_cookbook.runner:main"
 

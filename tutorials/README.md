@@ -41,9 +41,9 @@ uv run python tutorials/hello_envloop.py --message "Hello from my first EnvLoop 
 
 By default, [`hello_envloop.py`](hello_envloop.py) checks whether the minimal v3 Recipe in [`sandbox_hello_world/`](sandbox_hello_world/recipe.toml) (`cookbook/sandbox-hello-world`, hosted by `envloop/bash`) is already published in your project; if absent, it publishes the committed Recipe revision automatically via `client.recipes.create(...)`, resolves and submits the Sandbox Job via `client.jobs.submit_spec(...)`, waits for `cleanup=True`, and prints the echoed message from `client.jobs.logs(..., source="runtime")`.
 
-## 4. Run `tinker_sft_quickstart.py` (Tinker-Compatible SFT Quickstart)
+## 4. Run `tinker_sft_quickstart.py` or `tinker_sft_quickstart.ipynb` (Tinker-Compatible SFT Quickstart)
 
-[`tinker_sft_quickstart.py`](tinker_sft_quickstart.py) is the **EnvLoop Tinker-compatible Supervised Fine-Tuning (SFT) Quickstart** (English → Pig Latin LoRA SFT) using the public EnvLoop Python SDK (`from envloop import Client` and `from envloop.tinker import types`) via `with client.tinker.service_client(...) as service:`.
+[`tinker_sft_quickstart.py`](tinker_sft_quickstart.py) (CLI script) and [`tinker_sft_quickstart.ipynb`](tinker_sft_quickstart.ipynb) (interactive Jupyter notebook) implement the **EnvLoop Tinker-compatible Supervised Fine-Tuning (SFT) Quickstart** (English → Pig Latin LoRA SFT) using the public EnvLoop Python SDK (`from envloop import Client` and `from envloop.tinker import types`) via `client.tinker.service_client(...)`.
 
 Preview the examples, hyperparameters, and backend routing offline (no API calls, no budget spent, and no `[train]` extra required):
 
@@ -57,6 +57,17 @@ For live interactive Tinker-compatible training runs, install the optional `[tra
 ```bash
 pip install "envloop-cli[train]"
 ```
+
+### Interactive Jupyter Notebook
+
+Install the optional `[notebook]` extra (`jupyterlab` + `ipykernel`) and launch JupyterLab (or open [`tinker_sft_quickstart.ipynb`](tinker_sft_quickstart.ipynb) directly in VS Code / Cursor / Antigravity IDE and select the Python environment with `envloop-cli[train]` installed):
+
+```bash
+uv sync --extra notebook          # or: pip install -e ".[notebook]"
+uv run --extra notebook jupyter lab tutorials/tinker_sft_quickstart.ipynb
+```
+
+### CLI Script
 
 Run against EnvLoop's self-hosted Tinker-compatible worker backend (`envloop_tinker`) or the external Tinker-compatible passthrough backend (`native_tinker`, default):
 
