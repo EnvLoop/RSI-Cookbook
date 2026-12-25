@@ -1,4 +1,4 @@
-"""Prepare Qwen4-35B-A3B 128K thinking cold-prefix deliverables offline."""
+"""Prepare Qwen4-35B-A3B 128K thinking cold-prefix Roofline-90 deliverables offline."""
 
 from __future__ import annotations
 
@@ -11,8 +11,8 @@ from typing import Any
 TASK_NAME = "envloop/inference-qwen4-35b-a3b-128k-thinking-500tps-vllm"
 MODEL_ID = "Qwen/Qwen4-35B-A3B"
 MODEL_REVISION = "849378c8db0d4537b7c6731738147378729d8920"
-BASE_RECIPE = "envloop/inference-qwen4-35b-a3b-vllm@a40c67d0ef0339ba0226fa7ab10bf456b11b82cb57c9fa8b95050c6b4e2971c8"
-CANDIDATE_RECIPE = "rsi-agent/qwen4-35b-a3b-128k-thinking-vllm@207e2f83cbc6efbee59a731ae48b157926cd322e54e672c2c253d24b4b25958a"
+BASE_RECIPE = "envloop/inference-qwen4-35b-a3b-vllm@bbee6eb593a8571e082b5cfced850253f666c07b426c88b655a43330fadffbe4"
+CANDIDATE_RECIPE = "rsi-agent/qwen4-35b-a3b-128k-thinking-vllm@c72adc185b0842b96548b8082e92c43a373c09b34426de23a65e7e92d85503b2"
 BENCH_RECIPE = "rsi-agent/qwen4-35b-a3b-128k-thinking-bench@cb3832c17b1478f363ea765a7679d34f807f3f573264eff1cb463ebf96ebb314"
 RUNNER = "envloop/bash@ea5ba0c6d840267c82c06dbf0111a6a6a6c405a7"
 VLLM_IMAGE = (
@@ -20,10 +20,18 @@ VLLM_IMAGE = (
     "vllm0.36.0rc1.dev217-trl1.18.0-swift4.7.0.dev0-qwen4-20261217-beta1"
     "@sha256:4179e228a9da05ba2d40a332d117df3a16f38e8692124dcea7d553eb866d2b6c"
 )
+GPU_HOURLY_USD = 7.79
+REPLICA_HOURLY_USD = 15.58
+ROOFLINE_IDEAL_TPS_PER_GPU_DOLLAR = 198.2064
+ROOFLINE_TARGET_TPS_PER_GPU_DOLLAR = 178.3858
+ROOFLINE_TARGET_TPS_TOTAL = 2779.2501
+ROOFLINE_TARGET_C1_TPS = 1044.3241
+ROOFLINE_MAX_TTFT_P95_SEC = 4.2017
+ROOFLINE_MAX_COLD_START_SEC = 1200
 
 
 def build_recipe_config() -> dict[str, Any]:
-    """Return the measured 2x H100 TP2 FP8-KV MTP2 vLLM serving config."""
+    """Return the measured 2x H100 TP2 FP8-KV MTP2 Roofline-90 serving config."""
     return {
         "schema": "rsi-cookbook.vllm-serving-config/v2",
         "task": TASK_NAME,
@@ -48,10 +56,12 @@ def build_recipe_config() -> dict[str, Any]:
             "enforce_eager": False,
             "max_num_seqs": 64,
             "max_num_batched_tokens": 131072,
-            "quantization": "fp8_per_tensor",
+            "quantization": "fp8_per_block",
             "kv_cache_dtype": "fp8",
             "language_model_only": True,
-            "gdn_prefill_backend": "triton",
+            "gdn_prefill_backend": "flashinfer",
+            "moe_backend": "flashinfer_cutlass",
+            "linear_backend": "cutlass",
             "enable_prefix_caching": False,
             "enable_chunked_prefill": True,
             "async_scheduling": True,
@@ -69,12 +79,21 @@ def build_recipe_config() -> dict[str, Any]:
             "engram_config": {
                 "cpu_offload": True,
             },
+            "attention_config": {
+                "indexer_kv_dtype": "fp8",
+            },
+            "compilation_config": {
+                "mode": 0,
+                "cudagraph_mode": "FULL_DECODE_ONLY",
+            },
         },
         "extra_engine_flags": [
             "--attention-config {\"indexer_kv_dtype\": \"fp8\"}",
             "--compilation-config {\"mode\": 0, \"cudagraph_mode\": \"FULL_DECODE_ONLY\"}",
-            "--disable-flashinfer-autotune",
         ],
+        "job_param_overrides": {
+            "max_num_batched_tokens": "recipe default 32768 overridden to 131072 via Inference Job params.max_num_batched_tokens (iteration 2)",
+        },
     }
 
 
@@ -90,7 +109,7 @@ def build_probe_chat() -> dict[str, Any]:
         "Compute the sum of amount values for category alpha and finish with `FINAL_ANSWER: <integer>`."
     )
     return {
-        "model": "YOUR_WORKSPACE_ID/cookbook-qwen4-35b-a3b-128k-thinking-500tps-i1-tp2fp8",
+        "model": "YOUR_WORKSPACE_ID/cookbook-qwen4-35b-a3b-128k-roofline90-r8-i2",
         "temperature": 0,
         "seed": 17,
         "max_tokens": 2048,
@@ -113,7 +132,7 @@ def build_inference_job() -> dict[str, Any]:
         "spec": {
             "schema": "envloop.job/v2",
             "type": "inference",
-            "name": "cookbook-qwen4-35b-a3b-128k-thinking-500tps-i1-tp2fp8-opt1",
+            "name": "cookbook-qwen4-35b-a3b-128k-roofline90-r8-i2",
             "runner": RUNNER,
             "recipe": CANDIDATE_RECIPE,
             "params": {
@@ -125,8 +144,12 @@ def build_inference_job() -> dict[str, Any]:
                 "data_parallel_size": 1,
                 "max_num_batched_tokens": 131072,
                 "max_num_seqs": 64,
-                "kv_cache_dtype": "fp8",
                 "gpu_memory_utilization": 0.94,
+                "enforce_eager": False,
+                "enable_chunked_prefill": True,
+                "enable_prefix_caching": False,
+                "async_scheduling": True,
+                "kv_cache_dtype": "fp8",
             },
             "resources": {
                 "gpus": 2,
@@ -139,11 +162,7 @@ def build_inference_job() -> dict[str, Any]:
             "scaling": {
                 "min_replicas": 1,
                 "max_replicas": 1,
-                "scale_to_zero_after_seconds": 3600,
-            },
-            "lifecycle": {
-                "release_on_finish": False,
-                "retention_seconds": 86400,
+                "scale_to_zero_after_seconds": 300,
             },
             "budget": {
                 "max_cost_usd": 10,
@@ -153,12 +172,12 @@ def build_inference_job() -> dict[str, Any]:
 
 
 def build_bench_job() -> dict[str, Any]:
-    """Return the validated frozen full-evaluation Bench JobSpec envelope."""
+    """Return the validated frozen Stage 1 fast_probe Bench JobSpec envelope."""
     return {
         "spec": {
             "schema": "envloop.job/v2",
             "type": "bench",
-            "name": "cookbook-qwen4-35b-a3b-128k-thinking-bench-full-i1-opt1",
+            "name": "cookbook-qwen4-35b-a3b-128k-roofline90-r8-i2-fast",
             "runner": RUNNER,
             "recipe": BENCH_RECIPE,
             "resources": {
@@ -169,12 +188,12 @@ def build_bench_job() -> dict[str, Any]:
             },
             "params": {
                 "endpoint": "/v1/jobs/INFERENCE_JOB_ID/inference",
-                "model": "YOUR_WORKSPACE_ID/cookbook-qwen4-35b-a3b-128k-thinking-500tps-i1-tp2fp8-opt1",
-                "stage": "full",
+                "model": "YOUR_WORKSPACE_ID/cookbook-qwen4-35b-a3b-128k-roofline90-r8-i2",
+                "stage": "fast_probe",
                 "mode": "dev",
             },
             "budget": {
-                "max_cost_usd": 5,
+                "max_cost_usd": 2,
             },
         }
     }
@@ -209,25 +228,44 @@ def main() -> None:
                     "cold_prefix": True,
                     "objective": {
                         "primary_metric": "throughput_per_gpu_dollar",
+                        "acceptance": ROOFLINE_TARGET_TPS_PER_GPU_DOLLAR,
+                        "acceptance_basis": {
+                            "kind": "roofline",
+                            "ideal_ceiling": ROOFLINE_IDEAL_TPS_PER_GPU_DOLLAR,
+                            "target_ratio": 0.90,
+                            "target_tps_total": ROOFLINE_TARGET_TPS_TOTAL,
+                            "gpu_hourly_usd": GPU_HOURLY_USD,
+                            "replica_hourly_usd": REPLICA_HOURLY_USD,
+                        },
                         "secondary_efficiency_metric": "tps_per_gpu",
                     },
                     "hard_gates": {
-                        "aggregate_output_tps_c16_min": 500.0,
+                        "throughput_per_gpu_dollar_min": ROOFLINE_TARGET_TPS_PER_GPU_DOLLAR,
+                        "aggregate_output_tps_c16_min": ROOFLINE_TARGET_TPS_TOTAL,
                         "c16_stability_min_to_mean_ratio": 0.90,
-                        "ttft_p95_sec_max": 40.0,
-                        "c1_output_tps_min": 80.0,
+                        "ttft_p95_sec_max": ROOFLINE_MAX_TTFT_P95_SEC,
+                        "c1_output_tps_min": ROOFLINE_TARGET_C1_TPS,
                         "quality_dev_min_pass_rate": 0.85,
-                        "cold_start_ready_sec_max": 1200,
+                        "cold_prefix_zero_cached_tokens": True,
+                        "cold_start_ready_sec_max": ROOFLINE_MAX_COLD_START_SEC,
                     },
                     "measured_reference": {
-                        "aggregate_output_tps_c16_min": 499.6035501367247,
-                        "throughput_per_gpu_dollar": 32.066980111471416,
-                        "ttft_p95_sec": 27.602790355682373,
-                        "c1_output_tps": 205.1250075532819,
-                        "cold_start_ready_sec": 692.240583,
+                        "stage": "fast_probe",
+                        "aggregate_output_tps_c16_min": 472.96081176006044,
+                        "throughput_per_gpu_dollar": 30.35691988190375,
+                        "tps_per_gpu": 236.48040588003022,
+                        "ttft_p95_sec": 31.209156274795532,
+                        "c1_output_tps": None,
+                        "cold_start_ready_sec": 533.747318,
+                        "quality_dev_pass_rate": 1.0,
                         "gates_passed": False,
-                        "gate_failures": ["aggregate_output_tps_c16_min 499.604 < 500.0"],
-                        "note": "Primary acceptance metric met; C16 min floor missed by 0.396 tok/s (0.08%).",
+                        "gate_failures": [
+                            "aggregate_output_tps_c16_min 472.961 < 2779.2501",
+                            "ttft_p95_sec 31.209 > 4.2017",
+                            "throughput_per_gpu_dollar 30.357 < 178.3858",
+                            "c1_output_tps not evaluated in stage1 fast_probe",
+                        ],
+                        "note": "Best honest 2xH100 TP2 measurement reaches ~17% of the Roofline-90 target; cold 128K prefill dominates wall time.",
                     },
                 },
                 indent=2,
