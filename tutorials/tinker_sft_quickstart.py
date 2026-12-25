@@ -1,9 +1,10 @@
-"""Run the Thinking Machines Tinker SFT Quickstart (Pig Latin LoRA) via EnvLoop.
+"""Run the EnvLoop Tinker-compatible Supervised Fine-Tuning (SFT) Quickstart (Pig Latin LoRA).
 
-Faithfully reproduces the official Thinking Machines Tinker SFT Quickstart
-(https://tinker-docs.thinkingmachines.ai/tinker/quickstart/#supervised-fine-tuning-sft)
-through the public EnvLoop Python SDK (``from envloop import Client`` and
-``from envloop.tinker import types``):
+Demonstrates EnvLoop's Tinker-compatible interactive LoRA SFT workflow through
+the public EnvLoop Python SDK (``from envloop import Client`` and
+``from envloop.tinker import types``) across either the self-hosted
+``envloop_tinker`` backend or the external Tinker-compatible passthrough
+``native_tinker`` backend:
 
 1. Open a managed interactive Train Job via ``client.tinker.service_client(...)``.
 2. Discover supported models with ``get_server_capabilities()`` and create a LoRA
@@ -35,7 +36,6 @@ from typing import Any
 from uuid import uuid4
 
 BACKENDS: tuple[str, ...] = ("native_tinker", "envloop_tinker")
-REFERENCE_URL = "https://tinker-docs.thinkingmachines.ai/tinker/quickstart/#supervised-fine-tuning-sft"
 DEFAULT_PROMPT = "English: coffee break\nPig Latin:"
 
 TERMINAL_STATUSES: frozenset[str] = frozenset(
@@ -45,7 +45,7 @@ EXPECTED_STOPPED_STATUSES: frozenset[str] = frozenset(
     {"completed", "succeeded", "cancelled"}
 )
 
-# Official Thinking Machines Tinker SFT Quickstart examples (English -> Pig Latin).
+# Pig Latin LoRA SFT quickstart examples (English -> Pig Latin).
 EXAMPLES: tuple[dict[str, str], ...] = (
     {"input": "banana split", "output": "anana-bay plit-say"},
     {"input": "quantum physics", "output": "uantum-qay hysics-pay"},
@@ -440,7 +440,7 @@ def build_plan(args: argparse.Namespace) -> dict[str, Any]:
     return {
         "schema": "rsi_cookbook.tinker_sft_quickstart.plan/v1",
         "tutorial": "tutorials/tinker_sft_quickstart.py",
-        "reference_url": REFERENCE_URL,
+        "compatibility": "tinker-compatible",
         "backends": selected_backends,
         "base_model": args.base_model,
         "default_model_policy": {
@@ -477,7 +477,7 @@ def run_backend(
     timeout: float,
     cleanup_timeout: float,
 ) -> dict[str, Any]:
-    """Run the full Pig Latin LoRA SFT quickstart against one EnvLoop Tinker backend."""
+    """Run the full Pig Latin LoRA SFT quickstart against one EnvLoop Tinker-compatible backend."""
     from envloop.tinker import types as tinker_types
 
     started_at = _utc_now()
@@ -644,7 +644,10 @@ def run_backend(
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Run the Thinking Machines Tinker Pig Latin LoRA SFT Quickstart on EnvLoop."
+        description=(
+            "Run the EnvLoop Tinker-compatible Supervised Fine-Tuning (SFT) "
+            "Quickstart (Pig Latin LoRA)."
+        )
     )
     parser.add_argument(
         "--plan",
@@ -655,7 +658,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--backend",
         choices=(*BACKENDS, "both"),
         default="native_tinker",
-        help="Tinker backend to run: native_tinker (default), envloop_tinker, or both.",
+        help=(
+            "Tinker-compatible backend to run: native_tinker (external Tinker-compatible "
+            "passthrough, default), envloop_tinker (EnvLoop self-hosted worker), or both."
+        ),
     )
     parser.add_argument(
         "--base-model",
@@ -750,7 +756,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     receipt: dict[str, Any] = {
         "schema": "rsi_cookbook.tinker_sft_quickstart.receipt/v1",
         "tutorial": "tutorials/tinker_sft_quickstart.py",
-        "reference_url": REFERENCE_URL,
+        "compatibility": "tinker-compatible",
         "status": "running",
         "started_at": _utc_now(),
         "finished_at": None,

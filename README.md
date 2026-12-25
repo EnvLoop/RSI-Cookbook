@@ -53,10 +53,11 @@ New to EnvLoop? Start with our introductory Python SDK tutorials:
   uv run python tutorials/hello_envloop.py --plan   # offline request preview (no API call)
   uv run python tutorials/hello_envloop.py          # run live Sandbox Job
   ```
-- **Tinker SFT Quickstart** ([`tutorials/tinker_sft_quickstart.py`](tutorials/tinker_sft_quickstart.py)) — runs Thinking Machines' official Pig Latin LoRA SFT quickstart (`forward_backward`, `optim_step`, `save_weights_for_sampler`, `sample`) through `client.tinker.service_client(...)` on `native_tinker` or `envloop_tinker` (live runs require `envloop-cli[train]`):
+- **Tinker-Compatible SFT Quickstart** ([`tutorials/tinker_sft_quickstart.py`](tutorials/tinker_sft_quickstart.py)) — demonstrates EnvLoop's Tinker-compatible Pig Latin LoRA SFT workflow (`forward_backward`, `optim_step`, `save_weights_for_sampler`, `sample`) through `client.tinker.service_client(...)` on `envloop_tinker` (self-hosted) or `native_tinker` (external Tinker-compatible passthrough); live runs require `envloop-cli[train]`:
   ```bash
   uv run python tutorials/tinker_sft_quickstart.py --plan                 # offline preview
-  python tutorials/tinker_sft_quickstart.py --backend native_tinker       # live SFT run
+  python tutorials/tinker_sft_quickstart.py --backend envloop_tinker      # self-hosted Tinker-compatible backend
+  python tutorials/tinker_sft_quickstart.py --backend native_tinker       # external Tinker-compatible passthrough
   ```
 
 See the [tutorials README](tutorials/README.md) for credential setup and walkthroughs.
