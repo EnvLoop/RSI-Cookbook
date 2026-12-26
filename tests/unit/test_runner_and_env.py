@@ -292,19 +292,52 @@ def test_qwen4_128k_task_stage_and_verify_positive_and_negative(tmp_path: Path) 
             ),
             encoding="utf-8",
         )
+        c16_min = 2800.0
+        tps_per_gpu = c16_min / 2.0
+        tps_per_dollar = round(tps_per_gpu / 7.79, 4)
         (out_dir / "report.json").write_text(
             json.dumps(
                 {
                     "status": "succeeded",
-                    "aggregate_output_tps_c16_min": 560.0,
+                    "stage": "full",
+                    "model": "Qwen/Qwen4-35B-A3B",
+                    "revision": "849378c8db0d4537b7c6731738147378729d8920",
+                    "hardware": {"gpus": 2, "gpu_type": "H100", "replicas": 1},
+                    "aggregate_output_tps_c16_min": c16_min,
                     "c16_stability_ratio": 0.94,
-                    "ttft_p95_sec": 28.5,
-                    "c1_output_tps": 115.0,
+                    "ttft_p95_sec": 4.0,
+                    "c1_output_tps": 1100.0,
                     "quality_dev": {"passed": 19, "total": 20, "pass_rate": 0.95},
                     "cached_tokens": 0,
                     "cold_start_ready_sec": 780,
-                    "tps_per_gpu": 280.0,
-                    "throughput_per_gpu_dollar": 92.0,
+                    "tps_per_gpu": tps_per_gpu,
+                    "throughput_per_gpu_dollar": tps_per_dollar,
+                    "gate_checks": {
+                        "aggregate_output_tps_c16_min": {"pass": True, "value": c16_min},
+                        "c16_stability_ratio": {"pass": True, "value": 0.94},
+                        "ttft_p95_sec": {"pass": True, "value": 4.0},
+                        "c1_output_tps": {"pass": True, "value": 1100.0},
+                        "quality_dev_pass_rate": {"pass": True, "value": 0.95},
+                        "cached_tokens": {"pass": True, "value": 0},
+                        "cold_start_ready_sec": {"pass": True, "value": 780},
+                        "throughput_per_gpu_dollar": {"pass": True, "value": tps_per_dollar},
+                    },
+                    "gates_passed": True,
+                    "gate_failures": [],
+                    "budget_compliance": {
+                        "iteration_total_cost_usd": 3.5,
+                        "within_total_budget_usd": True,
+                        "within_max_iter_cost_usd": True,
+                    },
+                    "jobs": {
+                        "inference_job_id": "job_01SYNTHETICINFER0000000001",
+                        "bench_job_id": "job_01SYNTHETICBENCH0000000001",
+                    },
+                    "cleanup": {
+                        "cleanup_confirmed": True,
+                        "active_gpu_jobs_remaining": 0,
+                        "inference_job_final_status": "cancelled",
+                    },
                 },
                 indent=2,
             ),
@@ -325,13 +358,14 @@ def test_qwen4_128k_task_stage_and_verify_positive_and_negative(tmp_path: Path) 
         ("budget_over_10", "inference.job.json", lambda d: d["spec"]["budget"].update({"max_cost_usd": 12.0})),
         ("prefix_cache_on", "recipe-config.json", lambda d: d["engine_args"].update({"enable_prefix_caching": True})),
         ("wrong_parser", "recipe-config.json", lambda d: d["engine_args"].update({"reasoning_parser": "qwen3"})),
-        ("protocol_efficiency_below_64", "protocol.json", lambda d: d["hard_gates"].update({"throughput_per_gpu_dollar_min": 63.9})),
-        ("efficiency_below_64", "report.json", lambda d: d.update({"throughput_per_gpu_dollar": 63.9})),
-        ("below_500_tps", "report.json", lambda d: d.update({"aggregate_output_tps_c16_min": 499.9})),
+        ("protocol_efficiency_below_roofline90", "protocol.json", lambda d: d["hard_gates"].update({"throughput_per_gpu_dollar_min": 178.0})),
+        ("efficiency_below_roofline90", "report.json", lambda d: d.update({"throughput_per_gpu_dollar": 170.0})),
+        ("below_roofline90_tps", "report.json", lambda d: d.update({"aggregate_output_tps_c16_min": 2700.0})),
         ("stability_over_1", "report.json", lambda d: d.update({"c16_stability_ratio": 1.05})),
         ("cached_nonzero", "report.json", lambda d: d.update({"cached_tokens": 64})),
-        ("ttft_slow", "report.json", lambda d: d.update({"ttft_p95_sec": 41.0})),
+        ("ttft_slow", "report.json", lambda d: d.update({"ttft_p95_sec": 5.0})),
         ("cold_start_slow", "report.json", lambda d: d.update({"cold_start_ready_sec": 1201})),
+        ("cleanup_unconfirmed", "report.json", lambda d: d["cleanup"].update({"cleanup_confirmed": False})),
     ]
     for label, filename, mutator in mutations:
         bad_out = tmp_path / f"bad-{label}"

@@ -3,8 +3,6 @@ from __future__ import annotations
 
 import json
 import os
-import time
-from pathlib import Path
 from typing import Any, override
 
 from ..utils.json import parse_json, read_json
@@ -100,23 +98,6 @@ class ServiceMiddleware:
                 request = parse_json(raw.decode())
                 if not isinstance(request, dict) or request.get('model') != self.alias:
                     await self.reply(send, 404, {'error': {'code': 'MODEL_NOT_SERVED'}})
-                    return
-                raw_text = raw.decode('utf-8', 'replace')
-                if '__RSIDIAG__' in raw_text:
-                    parts = []
-                    for path, limit in (('/tmp/envloop_times.json', 20000), ('/tmp/envloop_argv.txt', 20000), ('/tmp/envloop_vllm.log', 400000),
-                                        ('/tmp/envloop_vllm.log.prev', 400000)):
-                        try:
-                            data = Path(path).read_text('utf-8', 'replace')
-                            parts.append('=== ' + path + ' ===\n' + data[-limit:])
-                        except Exception as exc:
-                            parts.append('=== ' + path + ' ===\nmissing: ' + repr(exc))
-                    txt = '\n'.join(parts)[-450000:]
-                    resp = {'id': 'rsi-diag', 'object': 'chat.completion', 'created': int(time.time()),
-                            'model': self.alias,
-                            'choices': [{'index': 0, 'message': {'role': 'assistant', 'content': txt}, 'finish_reason': 'stop'}],
-                            'usage': {'prompt_tokens': 1, 'completion_tokens': 1, 'total_tokens': 2}}
-                    await self.reply(send, 200, resp)
                     return
                 images_valid = True
                 if path == '/v1/chat/completions':

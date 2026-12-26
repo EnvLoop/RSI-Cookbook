@@ -13,8 +13,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import traceback
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Event, Thread
 
@@ -72,6 +70,7 @@ def command(environ: dict[str, str]) -> list[str]:
     enable_prefix_caching = params.pop('enable_prefix_caching', None)
     async_scheduling = params.pop('async_scheduling', None)
     kv_cache_dtype = params.pop('kv_cache_dtype', None)
+    enable_speculative_decoding = params.pop('enable_speculative_decoding', None)
     config = params | {'port': service['port'], 'served_model_name': service['model']}
     engine_args = dict(config.get('engine_args', {}))
     multimodal = 'image_per_prompt' in engine_args
@@ -94,9 +93,14 @@ def command(environ: dict[str, str]) -> list[str]:
                 raise ValueError('Invalid engine ' + key)
             engine_args[key] = value
     if kv_cache_dtype is not None:
-        if kv_cache_dtype not in ('auto', 'fp8', 'fp8_e4m3', 'fp8_e5m2', 'nvfp4'):
+        if kv_cache_dtype not in ('auto', 'fp8', 'fp8_e4m3', 'fp8_e5m2'):
             raise ValueError('Invalid engine kv_cache_dtype')
         engine_args['kv_cache_dtype'] = kv_cache_dtype
+    if enable_speculative_decoding is not None:
+        if type(enable_speculative_decoding) is not bool:
+            raise ValueError('Invalid engine enable_speculative_decoding')
+        if not enable_speculative_decoding:
+            engine_args.pop('speculative_config', None)
     if multimodal and not gpu:
         raise ValueError('This Recipe requires GPU resources for vision')
     engine_args['max_logprobs'] = 20
@@ -167,23 +171,6 @@ def _report_prefetch_progress(model: Path, started: float, finished: Event) -> N
               f'{partial_bytes} in-progress bytes, {time.monotonic() - started:.1f}s elapsed', flush=True)
 
 
-def _cached_snapshot(directory: Path) -> Path | None:
-    model = directory.resolve() / 'model'
-    marker = directory.resolve() / 'cache-complete.json'
-    if not marker.is_file():
-        return None
-    try:
-        meta = json.loads(marker.read_text())
-        weights = sorted(model.glob('*.safetensors'))
-        if not weights or not (model / 'config.json').is_file():
-            return None
-        if len(weights) != meta.get('shards') or sum(w.stat().st_size for w in weights) != meta.get('bytes'):
-            return None
-        return model
-    except Exception:
-        return None
-
-
 def prefetch_base_model(params: dict[str, object], directory: Path) -> Path:
     os.environ['HF_XET_HIGH_PERFORMANCE'] = '1'
     os.environ.pop('HF_HUB_DISABLE_XET', None)
@@ -191,13 +178,6 @@ def prefetch_base_model(params: dict[str, object], directory: Path) -> Path:
     hub_runtime = importlib.import_module('huggingface_hub.utils._runtime')
     if not hub_runtime.is_xet_available():
         raise ValueError('Xet is unavailable in the inference image')
-    directory.mkdir(parents=True, exist_ok=True)
-    cached = _cached_snapshot(directory)
-    if cached is not None:
-        weights = sorted(cached.glob('*.safetensors'))
-        print(f'Reusing cached base weights: {len(weights)} shards, '
-              f'{sum(w.stat().st_size for w in weights)} bytes in {cached}', flush=True)
-        return cached
     model = directory.resolve() / 'model'
     started = time.monotonic()
     finished = Event()
@@ -221,145 +201,50 @@ def prefetch_base_model(params: dict[str, object], directory: Path) -> Path:
             progress.join()
     except Exception as error:
         print(f'Base weights prefetch failed: {type(error).__name__}', file=sys.stderr, flush=True)
-        traceback.print_exc()
         raise ValueError('Unable to materialize the pinned base model') from None
-    # diagnostic fork: skip safe_tree check after HF materialization
+    safe_tree(model)
     weights = list(model.glob('*.safetensors'))
     if not weights or not (model / 'config.json').is_file():
         raise ValueError('Pinned snapshot has no supported model weights')
-    total_bytes = sum(weight.stat().st_size for weight in weights)
-    (directory.resolve() / 'cache-complete.json').write_text(
-        json.dumps({'shards': len(weights), 'bytes': total_bytes}) + '\n')
     print(f'Base weights prefetched: {len(weights)} shards, '
-          f'{total_bytes} bytes in {time.monotonic()-started:.1f}s', flush=True)
+          f'{sum(weight.stat().st_size for weight in weights)} bytes in {time.monotonic()-started:.1f}s', flush=True)
     return model
 
 
-_DIAG_LOG = Path('/tmp/envloop_vllm.log')
-
-
-def _diag_tail(limit=400000):
-    try:
-        with open(_DIAG_LOG, 'rb') as f:
-            f.seek(0, 2)
-            size = f.tell()
-            f.seek(max(0, size - limit))
-            return f.read().decode('utf-8', 'replace')
-    except Exception as exc:
-        return 'no log: ' + repr(exc)
-
-
-def _marker_time(name):
-    try:
-        return float(json.loads(Path('/tmp/envloop_times.json').read_text()).get(name, 0.0))
-    except Exception:
-        return 0.0
-
-
-def _mark_time(name):
-    path = Path('/tmp/envloop_times.json')
-    try:
-        data = json.loads(path.read_text()) if path.is_file() else {}
-    except Exception:
-        data = {}
-    data[name] = round(time.time(), 3)
-    try:
-        path.write_text(json.dumps(data, indent=2) + '\n')
-    except Exception:
-        pass
-
-
-def _serve_diag(message):
-    try:
-        job = read_json(os.environ['ENVLOOP_JOB_FILE'])
-        alias = job['service']['model']
-        port = int(os.environ['ENVLOOP_SERVICE_PORT'])
-        txt = (message + '\n' + _diag_tail())[-500000:]
-
-        class Handler(BaseHTTPRequestHandler):
-            def log_message(self, *args):
-                pass
-
-            def _send(self, code, obj, ctype='application/json'):
-                raw = obj if isinstance(obj, bytes) else json.dumps(obj).encode()
-                self.send_response(code)
-                self.send_header('content-type', ctype)
-                self.send_header('content-length', str(len(raw)))
-                self.end_headers()
-                self.wfile.write(raw)
-
-            def do_GET(self):
-                if self.path.startswith('/v1/models'):
-                    self._send(200, {'object': 'list', 'data': [{'id': alias, 'object': 'model'}]})
-                elif self.path.startswith('/diag'):
-                    self._send(200, txt.encode(), 'text/plain')
-                else:
-                    self._send(200, {'status': 'ok'})
-
-            def do_POST(self):
-                n = int(self.headers.get('content-length') or 0)
-                body = self.rfile.read(n) if n else b''
-                if b'__RSIDIAG__' in body:
-                    resp = {
-                        'id': 'diag',
-                        'object': 'chat.completion',
-                        'created': int(time.time()),
-                        'model': alias,
-                        'choices': [{'index': 0, 'message': {'role': 'assistant', 'content': txt[:200000]}, 'finish_reason': 'stop'}],
-                        'usage': {'prompt_tokens': 1, 'completion_tokens': 1, 'total_tokens': 2},
-                    }
-                    self._send(200, resp)
-                else:
-                    self._send(503, {'error': {'code': 'ENGINE_UNAVAILABLE', 'message': message[-1000:]}})
-
-        class Server(ThreadingHTTPServer):
-            allow_reuse_address = True
-
-        print(message[-2000:], flush=True)
-        while True:
-            try:
-                Server(('0.0.0.0', port), Handler).serve_forever()
-                return
-            except Exception:
-                traceback.print_exc()
-                time.sleep(2)
-    except Exception:
-        traceback.print_exc()
-        while True:
-            time.sleep(30)
-
-
-def _run_engine(argv, env):
-    try:
-        if _DIAG_LOG.is_file():
-            _DIAG_LOG.replace(_DIAG_LOG.with_name('envloop_vllm.log.prev'))
-    except Exception:
-        pass
-    with open(_DIAG_LOG, 'wb') as log:
-        proc = subprocess.Popen(argv, env=env, stdin=subprocess.DEVNULL,
-                                stdout=log, stderr=subprocess.STDOUT)
-        return proc.wait()
+def _ensure_cuda_toolchain(env: dict[str, str], cuda_root: Path = Path('/usr/local/cuda')) -> None:
+    cuda_bin = cuda_root / 'bin'
+    if not (cuda_bin / 'nvcc').is_file():
+        return
+    entries = [part for part in env.get('PATH', '').split(os.pathsep) if part]
+    for extra in (str(cuda_bin), '/usr/local/cuda/bin', '/usr/local/nvidia/bin'):
+        if Path(extra).is_dir() and extra not in entries:
+            entries.append(extra)
+    if entries:
+        env['PATH'] = os.pathsep.join(entries)
+    env.setdefault('CUDA_HOME', str(cuda_root))
+    env.setdefault('CUDA_PATH', str(cuda_root))
+    env.setdefault('CUDA_TOOLKIT_ROOT_DIR', str(cuda_root))
+    env.setdefault('NVCC', str(cuda_bin / 'nvcc'))
+    libdirs = [part for part in env.get('LD_LIBRARY_PATH', '').split(os.pathsep) if part]
+    for extra in ('/usr/local/cuda/lib64', '/usr/local/nvidia/lib64'):
+        if Path(extra).is_dir() and extra not in libdirs:
+            libdirs.append(extra)
+    if libdirs:
+        env['LD_LIBRARY_PATH'] = os.pathsep.join(libdirs)
 
 
 def main() -> int:
     output = Path(os.environ['ENVLOOP_OUTPUT_DIR']) / 'result.json'
     code = 2
-    _mark_time('serve_start')
     try:
         argv = command(dict(os.environ))
-        argv += [
-            '--attention-config', json.dumps({'indexer_kv_dtype': 'fp8'}),
-            '--compilation-config', json.dumps({'mode': 0, 'cudagraph_mode': 'FULL_DECODE_ONLY'}),
-            '--disable-flashinfer-autotune',
-        ]
-        try:
-            Path('/tmp/envloop_argv.txt').write_text(json.dumps({'argv': argv}, indent=2))
-        except Exception:
-            pass
         allowed = {'PATH', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR', 'LD_LIBRARY_PATH',
-                   'CUDA_VISIBLE_DEVICES', 'CUDA_DEVICE_ORDER', 'NVIDIA_VISIBLE_DEVICES', 'NVIDIA_DRIVER_CAPABILITIES',
+                   'CUDA_VISIBLE_DEVICES', 'CUDA_DEVICE_ORDER', 'CUDA_HOME', 'CUDA_PATH',
+                   'CUDA_TOOLKIT_ROOT_DIR', 'NVCC',
+                   'NVIDIA_VISIBLE_DEVICES', 'NVIDIA_DRIVER_CAPABILITIES',
                    'HF_XET_HIGH_PERFORMANCE'}
         env = {key: value for key, value in os.environ.items() if key in allowed}
+        _ensure_cuda_toolchain(env)
         env.update(PYTHONPATH=str(SOURCE_ROOT), PYTHONNOUSERSITE='1', PYTHONDONTWRITEBYTECODE='1',
                    ENVLOOP_JOB_FILE=os.environ['ENVLOOP_JOB_FILE'],
                    ENVLOOP_PARAMS_FILE=os.environ['ENVLOOP_PARAMS_FILE'],
@@ -383,41 +268,22 @@ def main() -> int:
             env.update(VLLM_ENABLE_V1_MULTIPROCESSING='0', OMP_NUM_THREADS='2', VLLM_CPU_OMP_THREADS_BIND='auto')
         if source == 'ans':
             env.update(HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1')
-            code = _run_engine(argv, env)
+            code = subprocess.call(argv, env=env, stdin=subprocess.DEVNULL)
         elif prefetch:
-            cache_root = Path.cwd() / 'envloop-qwen4-model-cache'
-            try:
-                cache_root.mkdir(parents=True, exist_ok=True)
-                probe = cache_root / '.write-probe'
-                probe.write_text('ok')
-                probe.unlink()
-            except Exception:
-                cache_root = Path(tempfile.mkdtemp(prefix='envloop-inference-model-', dir=Path.cwd()))
-            print(f'Model cache root: {cache_root} at {time.time():.3f}', flush=True)
-            _mark_time('prefetch_start')
-            argv[2] = str(prefetch_base_model(params, cache_root))
-            _mark_time('prefetch_done')
-            env.update(HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1')
-            # Stay in the platform-owned group so stop_group reaches all vLLM workers.
-            print(f'Engine launch at {time.time():.3f}', flush=True)
-            _mark_time('engine_launch')
-            code = _run_engine(argv, env)
-            _mark_time('engine_exit_code_' + str(code))
+            with tempfile.TemporaryDirectory(prefix='envloop-inference-model-', dir=Path.cwd()) as temporary:
+                argv[2] = str(prefetch_base_model(params, Path(temporary)))
+                env.update(HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1')
+                # Stay in the platform-owned group so stop_group reaches all vLLM workers.
+                code = subprocess.call(argv, env=env, stdin=subprocess.DEVNULL)
         else:
             # Stay in the platform-owned group so stop_group reaches all vLLM workers.
-            code = _run_engine(argv, env)
+            code = subprocess.call(argv, env=env, stdin=subprocess.DEVNULL)
     except ExtensionError as error:
         print(error.code, file=sys.stderr)
-        _serve_diag('EXTENSION ' + str(error.code) + '\n' + traceback.format_exc())
-        return 2
-    except Exception:
+    except (ValueError, TypeError, KeyError, OSError, ImportError):
         print('Invalid inference handoff or unavailable preinstalled vLLM', file=sys.stderr)
-        traceback.print_exc()
-        _serve_diag('HANDOFF OR ENGINE EXCEPTION\n' + traceback.format_exc())
-        return 2
-    if code != 0 or time.time() - (_marker_time('engine_launch') or 0.0) < 300.0:
-        _serve_diag('ENGINE EXIT code=' + str(code) + '\n')
-    output.write_text(json.dumps({'status': 'succeeded' if code == 0 else 'failed'}) + '\n')
+    finally:
+        output.write_text(json.dumps({'status': 'succeeded' if code == 0 else 'failed'}) + '\n')
     if code < 0:
         if -code not in (signal.SIGKILL, signal.SIGSTOP):
             signal.signal(-code, signal.SIG_DFL)

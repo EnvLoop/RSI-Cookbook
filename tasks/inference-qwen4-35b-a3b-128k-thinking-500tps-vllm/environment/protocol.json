@@ -32,14 +32,64 @@
   "objective": {
     "primary_metric": "throughput_per_gpu_dollar",
     "secondary_efficiency_metric": "tps_per_gpu",
-    "direction": "maximize"
+    "direction": "maximize",
+    "acceptance_target_ratio_of_roofline": 0.90
+  },
+  "roofline_basis": {
+    "tool": "/usr/local/bin/envloop-roofline --preset qwen4-35b-a3b --gpu H100_SXM --num-gpus 2 --gpu-hourly-usd 7.79 --batch-size 16 --prompt-len 96209 --output-len 1390 --target-ratio 0.90 --acceptance-basis",
+    "hardware": {
+      "gpu_type": "H100_SXM",
+      "num_gpus": 2,
+      "gpu_hourly_usd": 7.79,
+      "hourly_cost_usd": 15.58
+    },
+    "workload": {
+      "batch_size": 16,
+      "prompt_len": 96209,
+      "output_len": 1390,
+      "weight_dtype": "bf16",
+      "kv_dtype": "bf16",
+      "mtp_speculative_tokens": 0
+    },
+    "ideal_tps_per_gpu_dollar": 198.2064,
+    "target_ratio": 0.90,
+    "target_tps_per_gpu_dollar": 178.3858,
+    "target_tps_total": 2779.2501,
+    "target_tps_per_gpu": 1389.6251,
+    "prefill_time_bound_sec": 3.7815407,
+    "decode_step_time_bound_ms": 5.181254,
+    "eval_window_bound_sec": 10.983483,
+    "fits_vram": true,
+    "weights_gb": 68.8495,
+    "kv_cache_gb": 36.9855,
+    "vram_capacity_gb": 160.0,
+    "trust_levels": {
+      "params_and_memory": "EXACT",
+      "decode_flops_and_bytes": "EXACT",
+      "ideal_bounds": "BOUND",
+      "target_from_ideal": "BOUND"
+    },
+    "batch1_roofline": {
+      "ideal_tps_per_gpu_dollar": 74.4775,
+      "target_tps_total": 1044.3241,
+      "prefill_time_bound_sec": 0.2363463,
+      "decode_step_time_bound_ms": 0.8618015,
+      "eval_window_bound_sec": 1.4342503,
+      "vram_fits": true
+    },
+    "gate_formulas": {
+      "throughput_per_gpu_dollar_min": "0.90 * ideal_tps_per_gpu_dollar(batch=16) = 0.90 * 198.2064 = 178.3858",
+      "aggregate_output_tps_c16_min": "0.90 * ideal_tps_total(batch=16) = 0.90 * 3088.0557 = 2779.2501 (= target_tps_per_gpu_dollar * $15.58/hr)",
+      "ttft_p95_sec_max": "prefill_time_bound_sec(batch=16) / 0.90 = 3.7815407 / 0.90 = 4.2017",
+      "c1_output_tps_min": "0.90 * ideal_tps_total(batch=1) = 0.90 * 1160.3601 = 1044.3241"
+    }
   },
   "hard_gates": {
-    "throughput_per_gpu_dollar_min": 64.0,
-    "aggregate_output_tps_c16_min": 500.0,
+    "throughput_per_gpu_dollar_min": 178.3858,
+    "aggregate_output_tps_c16_min": 2779.2501,
     "c16_stability_min_to_mean_ratio": 0.90,
-    "ttft_p95_sec_max": 40.0,
-    "c1_output_tps_min": 80.0,
+    "ttft_p95_sec_max": 4.2017,
+    "c1_output_tps_min": 1044.3241,
     "quality_dev_min_pass_rate": 0.85,
     "require_zero_quality_regression": true,
     "cold_prefix_zero_cached_tokens": true,
@@ -53,7 +103,7 @@
       "quality_mini_items": 5,
       "total_requests": 23,
       "target_cost_usd_max": 3.0,
-      "promotion_rule": "c16_rep1 >= max(best_c16_min * 1.10, 450.0) or baseline"
+      "promotion_rule": "c16_rep1 >= max(best_c16_min * 1.10, 2779.2501)"
     },
     "stage2_full_frozen_eval": {
       "warmup_requests": 2,
@@ -79,9 +129,9 @@
     }
   },
   "budget_policy": {
-    "total_budget_usd": 40.0,
+    "total_budget_usd": 35.0,
     "gpu_budget_usd": 30.0,
-    "agent_token_budget_usd": 10.0,
+    "agent_token_budget_usd": 5.0,
     "max_iter_cost_usd": 10.0,
     "total_wall_clock_sec": 10800,
     "per_iter_timeout_sec": 2700,
