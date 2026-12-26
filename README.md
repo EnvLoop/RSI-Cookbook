@@ -110,7 +110,9 @@ rsi-cookbook verify inference-qwen38-27b-128k-thinking-500tps-vllm --stage-dir /
 The [`rsi_cookbook/`](rsi_cookbook/) package provides shared building blocks reused across tasks and local evaluation loops:
 
 - [`runner.py`](rsi_cookbook/runner.py) — local non-Harbor `rsi-cookbook` CLI (`list`, `stage`, `verify`) and task discovery
-- [`cli.py`](rsi_cookbook/cli.py) — `ElRunner` CLI wrapper, atomic `ENVLOOP_*` credential resolution, and JSON helpers
+- [`cli.py`](rsi_cookbook/cli.py) — `ElRunner` CLI wrapper, atomic `ENVLOOP_*` credential resolution, and JSON helpers. Job polling retries network failures, query timeouts, and HTTP 429/500/502/503/504 up to four attempts within the polling deadline; permission failures and unclassified errors fail immediately. Submission is never automatically retried.
+
+The Qwen4 train-and-serve Task records a failed CLI command's error code, HTTP status, and redacted stderr in a private `live/cli-error.json` artifact before confirming resource cleanup.
 - [`datasets.py`](rsi_cookbook/datasets.py) — `envloop.dataset/v1` builders, synthetic multimodal fixtures, and SHA/pin validators
 - [`qwen_tool_chat.py`](rsi_cookbook/qwen_tool_chat.py) — Qwen chat/tool rendering and completion payload helpers
 - [`trajectories.py`](rsi_cookbook/trajectories.py) — ProxyHub trajectory conversion and Record Dataset export
